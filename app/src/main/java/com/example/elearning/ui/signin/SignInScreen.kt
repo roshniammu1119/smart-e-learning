@@ -5,8 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,7 +48,8 @@ fun SignInScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -117,7 +120,7 @@ fun SignInScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(22.dp))
 
                 // Welcome back header
                 Text(
@@ -126,14 +129,34 @@ fun SignInScreen(
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF0F172A)
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Your next breakthrough is waiting.",
                     fontSize = 14.sp,
                     color = Color(0xFF64748B)
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                // Error Banner if present
+                if (!uiState.errorMessage.isNullOrEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFFEF2F2))
+                            .border(1.dp, Color(0xFFFCA5A5), RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            text = uiState.errorMessage,
+                            fontSize = 13.sp,
+                            color = Color(0xFFDC2626),
+                            lineHeight = 18.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
 
                 // Email Field
                 Text(
@@ -146,13 +169,15 @@ fun SignInScreen(
                 OutlinedTextField(
                     value = uiState.email,
                     onValueChange = onEmailChanged,
-                    placeholder = { Text("maya.chen@email.com", color = Color(0xFF94A3B8)) },
+                    placeholder = { Text("name@example.com", color = Color(0xFF94A3B8)) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
+                    isError = uiState.emailError != null,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color(0xFF2563EB),
                         unfocusedBorderColor = Color(0xFFE2E8F0),
+                        errorBorderColor = Color(0xFFEF4444),
                         focusedContainerColor = Color.White,
                         unfocusedContainerColor = Color.White
                     ),
@@ -173,8 +198,16 @@ fun SignInScreen(
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
                 )
+                if (uiState.emailError != null) {
+                    Text(
+                        text = uiState.emailError,
+                        fontSize = 12.sp,
+                        color = Color(0xFFEF4444),
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Password Field
                 Text(
@@ -191,10 +224,12 @@ fun SignInScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
+                    isError = uiState.passwordError != null,
                     visualTransformation = if (uiState.isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color(0xFF2563EB),
                         unfocusedBorderColor = Color(0xFFE2E8F0),
+                        errorBorderColor = Color(0xFFEF4444),
                         focusedContainerColor = Color.White,
                         unfocusedContainerColor = Color.White
                     ),
@@ -221,6 +256,14 @@ fun SignInScreen(
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
+                if (uiState.passwordError != null) {
+                    Text(
+                        text = uiState.passwordError,
+                        fontSize = 12.sp,
+                        color = Color(0xFFEF4444),
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -238,23 +281,39 @@ fun SignInScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 // Sign In Button
                 Button(
                     onClick = onSignInClicked,
+                    enabled = !uiState.isLoading,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))
                 ) {
-                    Text(
-                        text = "Sign In",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Signing In...",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    } else {
+                        Text(
+                            text = "Sign In",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -339,11 +398,13 @@ fun SignInScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(16.dp))
+
             // Bottom Footer
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                    .padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -369,7 +430,7 @@ fun SignInScreen(
 fun SignInScreenPreview() {
     ELearningTheme {
         SignInScreen(
-            uiState = SignInUiState(email = "maya.chen@email.com", password = "secretpassword"),
+            uiState = SignInUiState(email = "name@example.com", password = "secretpassword"),
             onEmailChanged = {},
             onPasswordChanged = {},
             onTogglePasswordVisibility = {},

@@ -20,28 +20,17 @@ data class CurriculumModule(
 )
 
 data class CurriculumUiState(
-    val courseTitle: String = "UX Design Foundations",
-    val lessonsComplete: Int = 12,
-    val totalLessons: Int = 20,
-    val modulesCount: Int = 5,
+    val courseId: String = "c1",
+    val courseTitle: String = "UI Design Foundations",
+    val lessonsComplete: Int = 0,
+    val totalLessons: Int = 8,
+    val modulesCount: Int = 2,
     val totalDuration: String = "4h 30m total",
-    val modules: List<CurriculumModule> = listOf(
-        CurriculumModule("1", "01", "Think like a designer", "4 lessons · Complete", isComplete = true),
-        CurriculumModule("2", "02", "Research with purpose", "5 lessons · Complete", isComplete = true),
-        CurriculumModule(
-            "3", "03", "Understand your users", "3 / 4", isComplete = false, isExpanded = true,
-            lessons = listOf(
-                LessonItem("3_1", "Interview patterns", "12 min", isComplete = true, isCurrent = false),
-                LessonItem("3_2", "Mapping user journeys", "18 min", isComplete = true, isCurrent = false),
-                LessonItem("3_3", "Building empathy maps", "14 min", isComplete = true, isCurrent = false),
-                LessonItem("3_4", "Understanding user needs", "10 min", isComplete = false, isCurrent = true)
-            )
-        ),
-        CurriculumModule("4", "04", "From insights to ideas", "4 lessons", isComplete = false, isLocked = true),
-        CurriculumModule("5", "05", "Test, learn, iterate", "3 lessons", isComplete = false, isLocked = true)
-    ),
-    val currentLessonTitle: String = "Continue lesson 13",
+    val modules: List<CurriculumModule> = emptyList(),
+    val currentLessonTitle: String = "Continue Learning",
+    val currentLessonId: String = "",
+    val isLoading: Boolean = false,
     val isFinished: Boolean = false
 ) {
-    val progressPercent: Float get() = (lessonsComplete.toFloat() / totalLessons.toFloat()).coerceIn(0f, 1f)
+    val progressPercent: Float get() = if (totalLessons > 0) (lessonsComplete.toFloat() / totalLessons.toFloat()).coerceIn(0f, 1f) else 0f
 }

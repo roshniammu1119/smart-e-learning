@@ -28,6 +28,7 @@ fun LearningPathScreen(
     uiState: LearningPathUiState,
     onContinuePathClicked: () -> Unit,
     onRoadmapItemClicked: (String) -> Unit,
+    onBackClicked: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -45,12 +46,40 @@ fun LearningPathScreen(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
             ) {
-                Text(
-                    text = "Your designer journey",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0F172A)
-                )
+                // Top Header: Back Arrow & Title
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Start
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onBackClicked),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.size(18.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            val p = Path().apply {
+                                moveTo(w * 0.7f, 0f)
+                                lineTo(w * 0.2f, h * 0.5f)
+                                lineTo(w * 0.7f, h)
+                            }
+                            drawPath(p, Color(0xFF0F172A), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f))
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Text(
+                        text = "Your designer journey",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0F172A)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -83,8 +112,6 @@ fun LearningPathScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Canvas(modifier = Modifier.size(14.dp)) {
-                                    val w = size.width
-                                    val h = size.height
                                     drawRect(Color.White, topLeft = Offset(2f, 2f), size = size * 0.7f)
                                 }
                             }

@@ -6,7 +6,7 @@ data class CourseModule(
 )
 
 data class PlanReadyUiState(
-    val userName: String = "Maya",
+    val userName: String = "",
     val pathTitle: String = "Product Designer Path",
     val weeks: Int = 8,
     val weeklyHours: Int = 4,

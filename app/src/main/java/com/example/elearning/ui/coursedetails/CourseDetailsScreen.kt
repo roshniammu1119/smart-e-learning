@@ -29,6 +29,7 @@ fun CourseDetailsScreen(
     onEnrollClicked: () -> Unit,
     onBookmarkToggled: () -> Unit,
     onBackClicked: () -> Unit,
+    onViewCurriculumClicked: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -288,7 +289,7 @@ fun CourseDetailsScreen(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF2563EB),
-                    modifier = Modifier.clickable {}
+                    modifier = Modifier.clickable { onViewCurriculumClicked() }
                 )
             }
 

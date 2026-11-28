@@ -15,9 +15,9 @@ data class AchievementsUiState(
         BadgeItem("3", "Quick Thinker", "First quiz ace")
     ),
     val certificateTitle: String = "LEARNAI · CERTIFICATE OF COMPLETION",
-    val recipientName: String = "Maya Chen",
+    val recipientName: String = "",
     val courseName: String = "Design Thinking Essentials",
-    val certificateMeta: String = "Completed October 10, 2023 · Credential LA-01-1526",
+    val certificateMeta: String = "Credential LA-01-1526",
     val nextUpTitle: String = "Next up: The 7-Day Spark",
     val nextUpSubtitle: String = "Just 2 more learning days to earn your next badge.",
     val nextUpProgress: Float = 0.6f,

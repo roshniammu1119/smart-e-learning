@@ -5,5 +5,7 @@ data class ForgotPasswordUiState(
     val isLoading: Boolean = false,
     val isEmailSent: Boolean = false,
     val errorMessage: String? = null,
-    val navigateBackToSignIn: Boolean = false
+    val successMessage: String? = null,
+    val navigateBackToSignIn: Boolean = false,
+    val navigateToResetPassword: Boolean = false
 )

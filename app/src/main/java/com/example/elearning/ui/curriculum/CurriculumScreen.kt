@@ -27,6 +27,7 @@ fun CurriculumScreen(
     uiState: CurriculumUiState,
     onModuleToggled: (String) -> Unit,
     onContinueClicked: () -> Unit,
+    onLessonClick: (String) -> Unit = {},
     onBackClicked: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -229,7 +230,9 @@ fun CurriculumScreen(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(vertical = 4.dp),
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { onLessonClick(lesson.id) }
+                                                    .padding(horizontal = 6.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {

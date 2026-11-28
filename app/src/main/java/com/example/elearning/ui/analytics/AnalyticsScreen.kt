@@ -25,8 +25,9 @@ import com.example.elearning.ui.theme.ELearningTheme
 @Composable
 fun AnalyticsScreen(
     uiState: AnalyticsUiState,
-    onFilterSelected: (String) -> Unit,
-    onSkillPerformanceClicked: () -> Unit,
+    onFilterSelected: (String) -> Unit = {},
+    onSkillPerformanceClicked: () -> Unit = {},
+    onBackClicked: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -44,18 +45,47 @@ fun AnalyticsScreen(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
             ) {
-                // Top Header: "Your learning, in focus" & calendar icon
+                // Top Header: Back arrow & "Your learning, in focus"
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "Your learning, in focus",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onBackClicked),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.size(18.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                val backPath = Path().apply {
+                                    moveTo(w * 0.7f, 0f)
+                                    lineTo(w * 0.2f, h * 0.5f)
+                                    lineTo(w * 0.7f, h)
+                                    lineTo(w * 0.8f, h * 0.9f)
+                                    lineTo(w * 0.4f, h * 0.5f)
+                                    lineTo(w * 0.8f, h * 0.1f)
+                                    close()
+                                }
+                                drawPath(backPath, Color(0xFF0F172A), style = Fill)
+                            }
+                        }
+
+                        Text(
+                            text = "Analytics",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0F172A)
+                        )
+                    }
+
                     Box(
                         modifier = Modifier
                             .size(38.dp)
@@ -400,7 +430,8 @@ fun AnalyticsScreenPreview() {
         AnalyticsScreen(
             uiState = AnalyticsUiState(),
             onFilterSelected = {},
-            onSkillPerformanceClicked = {}
+            onSkillPerformanceClicked = {},
+            onBackClicked = {}
         )
     }
 }

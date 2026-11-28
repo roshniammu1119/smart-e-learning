@@ -5,8 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,7 +33,9 @@ fun SignUpScreen(
     onFullNameChanged: (String) -> Unit,
     onEmailChanged: (String) -> Unit,
     onPasswordChanged: (String) -> Unit,
+    onConfirmPasswordChanged: (String) -> Unit,
     onTogglePasswordVisibility: () -> Unit,
+    onToggleConfirmPasswordVisibility: () -> Unit,
     onTermsChanged: (Boolean) -> Unit,
     onCreateAccountClicked: () -> Unit,
     onGoogleSignUpClicked: () -> Unit,
@@ -46,7 +50,8 @@ fun SignUpScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -90,7 +95,7 @@ fun SignUpScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 // Heading & Subtitle
                 Text(
@@ -99,14 +104,34 @@ fun SignUpScreen(
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF0F172A)
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Create your free account and make learning yours.",
                     fontSize = 14.sp,
                     color = Color(0xFF64748B)
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                // Error Banner if present
+                if (!uiState.errorMessage.isNullOrEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFFEF2F2))
+                            .border(1.dp, Color(0xFFFCA5A5), RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            text = uiState.errorMessage,
+                            fontSize = 13.sp,
+                            color = Color(0xFFDC2626),
+                            lineHeight = 18.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Full Name Field
                 Text(
@@ -119,13 +144,15 @@ fun SignUpScreen(
                 OutlinedTextField(
                     value = uiState.fullName,
                     onValueChange = onFullNameChanged,
-                    placeholder = { Text("Maya Chen", color = Color(0xFF94A3B8)) },
+                    placeholder = { Text("Full Name", color = Color(0xFF94A3B8)) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
+                    isError = uiState.fullNameError != null,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color(0xFF2563EB),
                         unfocusedBorderColor = Color(0xFFE2E8F0),
+                        errorBorderColor = Color(0xFFEF4444),
                         focusedContainerColor = Color.White,
                         unfocusedContainerColor = Color.White
                     ),
@@ -145,8 +172,16 @@ fun SignUpScreen(
                         }
                     }
                 )
+                if (uiState.fullNameError != null) {
+                    Text(
+                        text = uiState.fullNameError,
+                        fontSize = 12.sp,
+                        color = Color(0xFFEF4444),
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Email Field
                 Text(
@@ -159,13 +194,15 @@ fun SignUpScreen(
                 OutlinedTextField(
                     value = uiState.email,
                     onValueChange = onEmailChanged,
-                    placeholder = { Text("maya.chen@email.com", color = Color(0xFF94A3B8)) },
+                    placeholder = { Text("name@example.com", color = Color(0xFF94A3B8)) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
+                    isError = uiState.emailError != null,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color(0xFF2563EB),
                         unfocusedBorderColor = Color(0xFFE2E8F0),
+                        errorBorderColor = Color(0xFFEF4444),
                         focusedContainerColor = Color.White,
                         unfocusedContainerColor = Color.White
                     ),
@@ -186,8 +223,16 @@ fun SignUpScreen(
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
                 )
+                if (uiState.emailError != null) {
+                    Text(
+                        text = uiState.emailError,
+                        fontSize = 12.sp,
+                        color = Color(0xFFEF4444),
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Password Field
                 Text(
@@ -200,14 +245,16 @@ fun SignUpScreen(
                 OutlinedTextField(
                     value = uiState.password,
                     onValueChange = onPasswordChanged,
-                    placeholder = { Text("••••••••••••", color = Color(0xFF94A3B8)) },
+                    placeholder = { Text("At least 6 characters", color = Color(0xFF94A3B8)) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
+                    isError = uiState.passwordError != null,
                     visualTransformation = if (uiState.isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color(0xFF2563EB),
                         unfocusedBorderColor = Color(0xFFE2E8F0),
+                        errorBorderColor = Color(0xFFEF4444),
                         focusedContainerColor = Color.White,
                         unfocusedContainerColor = Color.White
                     ),
@@ -234,32 +281,74 @@ fun SignUpScreen(
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Password strength indicator
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Canvas(modifier = Modifier.size(12.dp)) {
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        val checkPath = Path().apply {
-                            moveTo(center.x - 4f, center.y)
-                            lineTo(center.x - 1f, center.y + 3f)
-                            lineTo(center.x + 5f, center.y - 3f)
-                        }
-                        drawPath(checkPath, Color(0xFF10B981), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
-                    }
+                if (uiState.passwordError != null) {
                     Text(
-                        text = "Strong password · 8+ characters, letters & numbers",
-                        fontSize = 11.sp,
-                        color = Color(0xFF10B981),
-                        fontWeight = FontWeight.Medium
+                        text = uiState.passwordError,
+                        fontSize = 12.sp,
+                        color = Color(0xFFEF4444),
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Confirm Password Field
+                Text(
+                    text = "Confirm password",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF334155)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = uiState.confirmPassword,
+                    onValueChange = onConfirmPasswordChanged,
+                    placeholder = { Text("Re-enter password", color = Color(0xFF94A3B8)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    singleLine = true,
+                    isError = uiState.confirmPasswordError != null,
+                    visualTransformation = if (uiState.isConfirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF2563EB),
+                        unfocusedBorderColor = Color(0xFFE2E8F0),
+                        errorBorderColor = Color(0xFFEF4444),
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White
+                    ),
+                    leadingIcon = {
+                        Canvas(modifier = Modifier.size(18.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            drawRect(
+                                color = Color(0xFF64748B),
+                                topLeft = Offset(w * 0.2f, h * 0.45f),
+                                size = androidx.compose.ui.geometry.Size(w * 0.6f, h * 0.5f)
+                            )
+                        }
+                    },
+                    trailingIcon = {
+                        TextButton(onClick = onToggleConfirmPasswordVisibility) {
+                            Text(
+                                text = if (uiState.isConfirmPasswordVisible) "Hide" else "Show",
+                                fontSize = 12.sp,
+                                color = Color(0xFF64748B),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+                if (uiState.confirmPasswordError != null) {
+                    Text(
+                        text = uiState.confirmPasswordError,
+                        fontSize = 12.sp,
+                        color = Color(0xFFEF4444),
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Terms & Conditions Checkbox
                 Row(
@@ -283,21 +372,37 @@ fun SignUpScreen(
                 // Create Account Button
                 Button(
                     onClick = onCreateAccountClicked,
+                    enabled = !uiState.isLoading,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
+                        .height(52.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))
                 ) {
-                    Text(
-                        text = "Create Account",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Creating Account...",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    } else {
+                        Text(
+                            text = "Create Account",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Divider "or sign up with"
                 Row(
@@ -315,7 +420,7 @@ fun SignUpScreen(
                     HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFFE2E8F0))
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Sign up with Google
                 Button(
@@ -347,11 +452,13 @@ fun SignUpScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(16.dp))
+
             // Bottom Footer
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                    .padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -377,11 +484,13 @@ fun SignUpScreen(
 fun SignUpScreenPreview() {
     ELearningTheme {
         SignUpScreen(
-            uiState = SignUpUiState(fullName = "Maya Chen", email = "maya.chen@email.com", termsAccepted = true),
+            uiState = SignUpUiState(fullName = "Alex Taylor", email = "alex@example.com", termsAccepted = true),
             onFullNameChanged = {},
             onEmailChanged = {},
             onPasswordChanged = {},
+            onConfirmPasswordChanged = {},
             onTogglePasswordVisibility = {},
+            onToggleConfirmPasswordVisibility = {},
             onTermsChanged = {},
             onCreateAccountClicked = {},
             onGoogleSignUpClicked = {},

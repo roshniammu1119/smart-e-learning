@@ -22,4 +22,8 @@ class WelcomeViewModel : ViewModel() {
     fun onContinueAsGuestClicked() {
         _uiState.update { it.copy(selectedAction = WelcomeAction.CONTINUE_AS_GUEST, isFinished = true) }
     }
+
+    fun reset() {
+        _uiState.value = WelcomeUiState()
+    }
 }

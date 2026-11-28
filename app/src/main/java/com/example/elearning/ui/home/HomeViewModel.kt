@@ -1,17 +1,74 @@
 package com.example.elearning.ui.home
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.elearning.data.api.ApiClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
-class HomeViewModel : ViewModel() {
+class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val apiClient = ApiClient(application)
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
+    init {
+        loadUserData()
+    }
+
+    fun loadUserData() {
+        val userId = apiClient.getLoggedInUserId()
+        if (userId <= 0 && !apiClient.isGuestMode()) {
+            _uiState.update { it.copy(userName = "", userPhoto = "") }
+            return
+        }
+
+        apiClient.getCachedProfile(userId)?.let { cached ->
+            _uiState.update {
+                it.copy(
+                    userName = cached.fullName.split(" ").firstOrNull() ?: cached.fullName,
+                    userPhoto = cached.profilePhoto
+                )
+            }
+        }
+
+        viewModelScope.launch {
+            apiClient.fetchProfile(userId).onSuccess { profile ->
+                _uiState.update {
+                    it.copy(
+                        userName = profile.fullName.split(" ").firstOrNull() ?: profile.fullName,
+                        userPhoto = profile.profilePhoto
+                    )
+                }
+            }
+
+            // Load personalized AI recommendations for this specific user
+            apiClient.fetchRecommendations(userId).onSuccess { recs ->
+                if (recs.isNotEmpty()) {
+                    _uiState.update { it.copy(aiRecommendations = recs) }
+                }
+            }
+        }
+    }
+
+    fun updateUser(name: String, photo: String) {
+        _uiState.update {
+            it.copy(
+                userName = name.split(" ").firstOrNull() ?: name,
+                userPhoto = photo
+            )
+        }
+    }
+
     fun onTabSelected(index: Int) {
         _uiState.update { it.copy(selectedTab = index) }
+    }
+
+    fun onSearchQueryChanged(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
     }
 }
