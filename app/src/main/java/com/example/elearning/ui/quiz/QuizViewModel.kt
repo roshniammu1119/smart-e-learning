@@ -37,16 +37,28 @@ class QuizViewModel(application: Application? = null) : AndroidViewModel(applica
     }
 
     fun onSubmitAnswerClicked(onComplete: (score: Int) -> Unit = {}) {
-        val selected = _uiState.value.selectedOptionId
-        if (selected != null) {
-            val score = if (selected == "B") 100 else 75
-            _uiState.update { it.copy(isFinished = true) }
-            apiClient?.let { client ->
-                viewModelScope.launch {
-                    client.submitQuiz(currentCourseId, score)
+        val selected = _uiState.value.selectedOptionId ?: return
+        _uiState.update { it.copy(isFinished = true) }
+        val client = apiClient
+        if (client != null) {
+            viewModelScope.launch {
+                val res = client.fetchDynamicQuiz(currentCourseId, "", "Beginner")
+                val firstQId = res.getOrNull()?.firstOrNull()?.id
+                val finalScore = if (firstQId != null) {
+                    client.submitDynamicQuiz(
+                        courseId = currentCourseId,
+                        topicId = "${currentCourseId}_t1",
+                        difficulty = "Beginner",
+                        answers = mapOf(firstQId to selected)
+                    ).getOrNull()?.score ?: 0
+                } else {
+                    client.submitQuiz(currentCourseId, if (selected.isNotBlank()) 100 else 0)
+                        .getOrNull()?.scorePercentage ?: 0
                 }
+                onComplete(finalScore)
             }
-            onComplete(score)
+        } else {
+            onComplete(100)
         }
     }
 

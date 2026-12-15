@@ -21,14 +21,17 @@ class AnalyticsViewModel(application: Application? = null) : AndroidViewModel(ap
     }
 
     fun loadAnalytics() {
-        apiClient?.let { client ->
-            viewModelScope.launch {
-                val result = client.fetchAnalytics(_uiState.value.selectedFilter)
-                if (result.isSuccess) {
-                    val an = result.getOrNull()
-                    if (an != null) {
-                        _uiState.value = an
-                    }
+        val client = apiClient ?: return
+        if (client.getLoggedInUserId() <= 0 || !client.hasActiveSession()) {
+            _uiState.value = AnalyticsUiState(selectedFilter = _uiState.value.selectedFilter)
+            return
+        }
+        viewModelScope.launch {
+            val result = client.fetchAnalytics(_uiState.value.selectedFilter)
+            if (result.isSuccess) {
+                val an = result.getOrNull()
+                if (an != null) {
+                    _uiState.value = an
                 }
             }
         }

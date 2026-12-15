@@ -105,6 +105,26 @@ fun ExploreScreen(
                 }
             }
 
+            if (uiState.isSearching) {
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = Color(0xFF2563EB),
+                    trackColor = Color(0xFFE2E8F0)
+                )
+            } else if (!uiState.searchStatusMessage.isNullOrBlank() && uiState.filteredCourses.isNotEmpty() && uiState.aiGeneratedCourse) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "✨ ${uiState.searchStatusMessage}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF6D28D9)
+                )
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             // 2. Search Bar
@@ -126,6 +146,7 @@ fun ExploreScreen(
                 ),
                 keyboardActions = KeyboardActions(
                     onSearch = {
+                        onSearchClicked()
                         focusManager.clearFocus()
                         keyboardController?.hide()
                     }
@@ -141,6 +162,7 @@ fun ExploreScreen(
                         modifier = Modifier
                             .size(36.dp)
                             .clickable {
+                                onSearchClicked()
                                 focusManager.clearFocus()
                                 keyboardController?.hide()
                             },
@@ -180,6 +202,26 @@ fun ExploreScreen(
                     }
                 }
             )
+
+            if (uiState.isSearching) {
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = Color(0xFF2563EB),
+                    trackColor = Color(0xFFE2E8F0)
+                )
+            } else if (!uiState.searchStatusMessage.isNullOrBlank() && uiState.filteredCourses.isNotEmpty() && uiState.aiGeneratedCourse) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "✨ ${uiState.searchStatusMessage}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF6D28D9)
+                )
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -505,7 +547,7 @@ fun ExploreScreen(
 
                         Text(
                             text = if (uiState.searchQuery.isNotBlank()) {
-                                "No matches for \"${uiState.searchQuery}\"${if (uiState.selectedCategory != "All") " in ${uiState.selectedCategory}" else ""}. Try checking for typos or searching by skills."
+                                uiState.searchStatusMessage ?: "No matches for \"${uiState.searchQuery}\"${if (uiState.selectedCategory != "All") " in ${uiState.selectedCategory}" else ""}. Try checking for typos or searching by skills."
                             } else {
                                 "No courses found in ${uiState.selectedCategory}."
                             },
@@ -514,7 +556,27 @@ fun ExploreScreen(
                             textAlign = TextAlign.Center
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        if (uiState.isSearching) {
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = Color(0xFF2563EB),
+                    trackColor = Color(0xFFE2E8F0)
+                )
+            } else if (!uiState.searchStatusMessage.isNullOrBlank() && uiState.filteredCourses.isNotEmpty() && uiState.aiGeneratedCourse) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "✨ ${uiState.searchStatusMessage}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF6D28D9)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
 
                         OutlinedButton(
                             onClick = {

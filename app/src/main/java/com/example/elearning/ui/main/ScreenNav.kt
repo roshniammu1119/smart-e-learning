@@ -3,7 +3,11 @@ package com.example.elearning.ui.main
 sealed class ScreenNav {
     object Main : ScreenNav()
     data class CourseDetails(val courseId: String) : ScreenNav()
-    data class VideoLesson(val courseId: String, val lessonId: String = "") : ScreenNav()
+    data class TopicLearning(
+        val courseId: String,
+        val topicId: String = "",
+        val initialTab: String = "Flashcards"
+    ) : ScreenNav()
     data class Quiz(val courseId: String, val quizId: String = "1") : ScreenNav()
     object Notifications : ScreenNav()
     object Settings : ScreenNav()

@@ -22,8 +22,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadUserData() {
         val userId = apiClient.getLoggedInUserId()
-        if (userId <= 0 && !apiClient.isGuestMode()) {
-            _uiState.update { it.copy(userName = "", userPhoto = "") }
+        if (userId <= 0 || !apiClient.hasActiveSession()) {
+            _uiState.update {
+                HomeUiState(
+                    userName = if (apiClient.isGuestMode()) "Guest" else "",
+                    userPhoto = "",
+                    selectedTab = it.selectedTab
+                )
+            }
             return
         }
 
@@ -42,6 +48,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         userName = profile.fullName.split(" ").firstOrNull() ?: profile.fullName,
                         userPhoto = profile.profilePhoto
+                    )
+                }
+            }
+
+            // Load strict per-user progress, streaks, daily minutes, weekly activity, and Continue Learning
+            apiClient.fetchHomeDashboard().onSuccess { dash ->
+                _uiState.update {
+                    it.copy(
+                        overallProgressPercent = dash.overallProgressPercent,
+                        completedCoursesCount = dash.completedCoursesCount,
+                        ongoingCoursesCount = dash.ongoingCoursesCount,
+                        totalLearningHours = dash.totalLearningHours,
+                        streakDays = dash.streakDays,
+                        dailyMinutesDone = dash.dailyMinutesDone,
+                        dailyGoalMinutes = dash.dailyGoalMinutes,
+                        weeklyActivity = dash.weeklyActivity,
+                        continueLearningCourse = dash.continueLearningCourse
                     )
                 }
             }

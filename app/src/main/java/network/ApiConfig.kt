@@ -74,9 +74,15 @@ object ApiConfig {
     val ENROLL_COURSE_URL: String get() = BASE_URL + "enrollment/enroll_course.php"
     val UPDATE_PROGRESS_URL: String get() = BASE_URL + "enrollment/update_lesson_progress.php"
 
+    // Interactive AI Learning Module endpoints (Flashcards, Notes, Quizzes, Recommendations)
+    val LEARNING_DASHBOARD_URL: String get() = BASE_URL + "learning/dashboard.php"
+    val LEARNING_TOPICS_URL: String get() = BASE_URL + "learning/get_topics.php"
+    val LEARNING_FLASHCARDS_URL: String get() = BASE_URL + "learning/flashcards.php"
+    val LEARNING_NOTES_URL: String get() = BASE_URL + "learning/notes.php"
+    val LEARNING_QUIZ_URL: String get() = BASE_URL + "learning/quiz.php"
+    val LEARNING_RECOMMENDATIONS_URL: String get() = BASE_URL + "learning/recommendations.php"
+
     // Lessons endpoints
-    val LESSON_DETAILS_URL: String get() = BASE_URL + "lessons/get_lesson.php"
-    val UPDATE_VIDEO_PROGRESS_URL: String get() = BASE_URL + "lessons/update_progress.php"
     val COMPLETE_LESSON_URL: String get() = BASE_URL + "lessons/complete_lesson.php"
     val COURSE_LESSONS_URL: String get() = BASE_URL + "lessons/get_course_lessons.php"
 

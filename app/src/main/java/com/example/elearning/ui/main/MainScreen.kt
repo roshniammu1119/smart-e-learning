@@ -50,8 +50,8 @@ import com.example.elearning.ui.search.SearchViewModel
 import com.example.elearning.ui.settings.SettingsScreen
 import com.example.elearning.ui.skills.SkillsScreen
 import com.example.elearning.ui.skills.SkillsViewModel
-import com.example.elearning.ui.videolesson.VideoLessonScreen
-import com.example.elearning.ui.videolesson.VideoLessonViewModel
+import com.example.elearning.ui.learning.InteractiveLearningScreen
+import com.example.elearning.ui.learning.InteractiveLearningViewModel
 
 @Composable
 fun MainScreen(
@@ -70,7 +70,7 @@ fun MainScreen(
     val myLearningViewModel = remember { MyLearningViewModel(application) }
     val profileViewModel = remember { ProfileViewModel(application) }
     val courseDetailsViewModel = remember { CourseDetailsViewModel(application) }
-    val videoLessonViewModel = remember { VideoLessonViewModel(application) }
+    val interactiveLearningViewModel = remember { InteractiveLearningViewModel(application) }
     val quizViewModel = remember { QuizViewModel(application) }
     val quizResultsViewModel = remember { QuizResultsViewModel() }
     val notificationsViewModel = remember { NotificationsViewModel(application) }
@@ -90,7 +90,7 @@ fun MainScreen(
     val myLearningUiState by myLearningViewModel.uiState.collectAsState()
     val profileUiState by profileViewModel.uiState.collectAsState()
     val courseDetailsUiState by courseDetailsViewModel.uiState.collectAsState()
-    val videoLessonUiState by videoLessonViewModel.uiState.collectAsState()
+    val interactiveLearningUiState by interactiveLearningViewModel.uiState.collectAsState()
     val quizUiState by quizViewModel.uiState.collectAsState()
     val quizResultsUiState by quizResultsViewModel.uiState.collectAsState()
     val notificationsUiState by notificationsViewModel.uiState.collectAsState()
@@ -111,13 +111,29 @@ fun MainScreen(
         aiRecommendationsViewModel.loadRecommendations()
     }
 
-    // Ensure app starts strictly on Home tab and refresh user data
+    // Ensure app starts strictly on Home tab and refresh profile on entry
     LaunchedEffect(Unit) {
         homeViewModel.onTabSelected(0) // Root tab is ALWAYS Home
         profileViewModel.onCloseEditProfile()
         profileViewModel.onClosePicturePicker()
         profileViewModel.loadProfile()
-        homeViewModel.loadUserData()
+    }
+
+    LaunchedEffect(homeUiState.selectedTab, currentScreen) {
+        if (currentScreen == ScreenNav.Main) {
+            homeViewModel.loadUserData()
+            if (homeUiState.selectedTab == 2) {
+                myLearningViewModel.loadEnrolledCourses()
+            }
+        } else if (currentScreen is ScreenNav.Analytics) {
+            analyticsViewModel.loadAnalytics()
+        } else if (currentScreen is ScreenNav.Achievements) {
+            achievementsViewModel.loadAchievements()
+        } else if (currentScreen is ScreenNav.StudyPlanner) {
+            studyPlannerViewModel.loadPlanner()
+        } else if (currentScreen is ScreenNav.Notifications) {
+            notificationsViewModel.loadNotifications()
+        }
     }
 
     // Universal Back Navigation Function
@@ -164,7 +180,7 @@ fun MainScreen(
                 uiState = courseDetailsUiState,
                 onEnrollClicked = {
                     courseDetailsViewModel.onEnrollClicked()
-                    navStack.add(ScreenNav.VideoLesson(currentScreen.courseId))
+                    navStack.add(ScreenNav.TopicLearning(currentScreen.courseId))
                 },
                 onBookmarkToggled = {
                     courseDetailsViewModel.onBookmarkToggled()
@@ -178,40 +194,51 @@ fun MainScreen(
                 modifier = modifier
             )
         }
-        is ScreenNav.VideoLesson -> {
-            LaunchedEffect(currentScreen.courseId, currentScreen.lessonId) {
-                videoLessonViewModel.loadLesson(currentScreen.courseId, currentScreen.lessonId)
+        is ScreenNav.TopicLearning -> {
+            LaunchedEffect(currentScreen.courseId, currentScreen.topicId, currentScreen.initialTab) {
+                interactiveLearningViewModel.loadCourse(
+                    courseId = currentScreen.courseId,
+                    initialTopicId = currentScreen.topicId,
+                    initialTab = currentScreen.initialTab
+                )
             }
-            VideoLessonScreen(
-                uiState = videoLessonUiState,
-                onTabSelected = { videoLessonViewModel.onTabSelected(it) },
-                onBookmarkToggled = { videoLessonViewModel.onBookmarkToggled() },
-                onAskAiClicked = {
-                    aiAssistantViewModel.askAboutLesson(videoLessonUiState.courseTitle, videoLessonUiState.lessonTitle)
-                    navStack.add(ScreenNav.AiAssistant)
-                },
-                onNotesClicked = {
-                    navStack.add(ScreenNav.LessonNotes(currentScreen.courseId))
-                },
-                onPlayPauseToggle = { videoLessonViewModel.onPlayPauseToggle() },
-                onPlaybackSpeedToggled = { videoLessonViewModel.onPlaybackSpeedToggled() },
-                onFullscreenToggle = { videoLessonViewModel.onFullscreenToggle() },
-                onPositionChanged = { pos, dur -> videoLessonViewModel.onVideoPositionTick(pos, dur) },
-                onVideoError = { err -> videoLessonViewModel.onVideoError(err) },
-                onVideoReady = { videoLessonViewModel.onVideoReady() },
-                onCompleteAndNextClicked = {
-                    videoLessonViewModel.onCompleteAndNextClicked { nextLessonId ->
-                        myLearningViewModel.loadEnrolledCourses()
-                        if (nextLessonId.isNullOrBlank()) {
-                            navStack.add(ScreenNav.Quiz(currentScreen.courseId))
-                        }
+            InteractiveLearningScreen(
+                uiState = interactiveLearningUiState,
+                onTopicSelected = { interactiveLearningViewModel.selectTopic(it) },
+                onDifficultySelected = { interactiveLearningViewModel.selectDifficulty(it) },
+                onTabSelected = { interactiveLearningViewModel.onTabSelected(it) },
+                onRegenerateClicked = { interactiveLearningViewModel.regenerateCurrentTab() },
+                onRetryClicked = { interactiveLearningViewModel.retryLoad() },
+                onBookmarkCourseToggled = { interactiveLearningViewModel.toggleCourseBookmark() },
+                onNotesListClicked = { navStack.add(ScreenNav.LessonNotes(currentScreen.courseId)) },
+                onFlipCard = { interactiveLearningViewModel.toggleFlipCard() },
+                onPrevCard = { interactiveLearningViewModel.previousCard() },
+                onNextCard = { interactiveLearningViewModel.nextCard() },
+                onShuffleCards = { interactiveLearningViewModel.shuffleCards() },
+                onCardFilterChanged = { interactiveLearningViewModel.setCardFilter(it) },
+                onMarkCardStatus = { card, status -> interactiveLearningViewModel.updateCardProgress(card, status = status) },
+                onToggleCardBookmark = { card -> interactiveLearningViewModel.updateCardProgress(card, bookmarked = !card.isBookmarked) },
+                onNoteAction = { interactiveLearningViewModel.toggleNoteAction(it) },
+                onToggleSavedNotes = { interactiveLearningViewModel.toggleSavedNotes() },
+                onOpenSavedNote = { interactiveLearningViewModel.openSavedNote(it) },
+                onTogglePracticeReveal = { interactiveLearningViewModel.togglePracticeReveal(it) },
+                onQuizAnswerSelected = { qid, ans -> interactiveLearningViewModel.selectQuizAnswer(qid, ans) },
+                onPrevQuizQuestion = { interactiveLearningViewModel.previousQuizQuestion() },
+                onNextQuizQuestion = { interactiveLearningViewModel.nextQuizQuestion() },
+                onSubmitQuiz = { interactiveLearningViewModel.submitQuiz() },
+                onCoachInputChanged = { interactiveLearningViewModel.onCoachInputChanged(it) },
+                onAskCoachClicked = { interactiveLearningViewModel.askConceptCoach() },
+                onRecommendationClicked = { rec ->
+                    val handled = interactiveLearningViewModel.handleRecommendationInPlace(rec)
+                    if (!handled && rec.courseId.isNotBlank()) {
+                        navStack.add(ScreenNav.TopicLearning(rec.courseId, rec.topicId))
                     }
                 },
                 onBackClicked = {
-                    videoLessonViewModel.onBackClicked()
                     myLearningViewModel.loadEnrolledCourses()
                     navigateBack()
                 },
+                onClearToast = { interactiveLearningViewModel.clearToast() },
                 modifier = modifier
             )
         }
@@ -234,13 +261,16 @@ fun MainScreen(
             )
         }
         is ScreenNav.QuizResults -> {
+            LaunchedEffect(currentScreen.courseId, currentScreen.score) {
+                quizResultsViewModel.setResult(currentScreen.courseId, currentScreen.score)
+            }
             QuizResultsScreen(
                 uiState = quizResultsUiState,
                 onContinueLearningClicked = {
                     navigateBack()
                 },
                 onReviewAllAnswersClicked = {
-                    navigateBack()
+                    navStack.add(ScreenNav.TopicLearning(currentScreen.courseId, initialTab = "Quiz"))
                 },
                 onBackClicked = {
                     navigateBack()
@@ -390,7 +420,7 @@ fun MainScreen(
             SkillsScreen(
                 uiState = skillsUiState,
                 onPracticeClicked = { courseId ->
-                    navStack.add(ScreenNav.Quiz(courseId))
+                    navStack.add(ScreenNav.TopicLearning(courseId, initialTab = "Quiz"))
                 },
                 onBackClicked = {
                     navigateBack()
@@ -406,11 +436,11 @@ fun MainScreen(
                 uiState = curriculumUiState,
                 onModuleToggled = { curriculumViewModel.toggleModuleExpansion(it) },
                 onContinueClicked = {
-                    val targetLesson = curriculumUiState.currentLessonId.ifEmpty { "" }
-                    navStack.add(ScreenNav.VideoLesson(currentScreen.courseId, targetLesson))
+                    val targetTopic = curriculumUiState.currentLessonId.ifEmpty { "" }
+                    navStack.add(ScreenNav.TopicLearning(currentScreen.courseId, targetTopic))
                 },
-                onLessonClick = { lessonId ->
-                    navStack.add(ScreenNav.VideoLesson(currentScreen.courseId, lessonId))
+                onLessonClick = { topicId ->
+                    navStack.add(ScreenNav.TopicLearning(currentScreen.courseId, topicId))
                 },
                 onBackClicked = {
                     navigateBack()
@@ -420,7 +450,7 @@ fun MainScreen(
         }
         is ScreenNav.LessonNotes -> {
             LaunchedEffect(currentScreen.courseId) {
-                lessonNotesViewModel.loadNotes()
+                lessonNotesViewModel.loadNotes(currentScreen.courseId)
             }
             LessonNotesScreen(
                 uiState = lessonNotesUiState,
@@ -428,7 +458,7 @@ fun MainScreen(
                 onNewNoteChanged = { lessonNotesViewModel.onNewNoteChanged(it) },
                 onAddNoteClicked = { lessonNotesViewModel.onAddNoteClicked() },
                 onNoteClicked = {
-                    navStack.add(ScreenNav.VideoLesson(currentScreen.courseId))
+                    navStack.add(ScreenNav.TopicLearning(currentScreen.courseId))
                 },
                 onBackClicked = {
                     navigateBack()
@@ -506,7 +536,7 @@ fun MainScreen(
                                 navStack.add(ScreenNav.CourseDetails(courseId))
                             },
                             onSearchClicked = {
-                                // Kept for interface compatibility
+                                exploreViewModel.onSearchSubmitted()
                             }
                         )
                         2 -> {
@@ -518,8 +548,8 @@ fun MainScreen(
                                 onFilterSelected = { myLearningViewModel.onFilterSelected(it) },
                                 onCourseClicked = { courseId ->
                                     val enrolled = myLearningUiState.courses.find { it.id == courseId }
-                                    val lessonId = enrolled?.currentLessonId?.takeIf { it.isNotBlank() } ?: ""
-                                    navStack.add(ScreenNav.VideoLesson(courseId, lessonId))
+                                    val topicId = enrolled?.currentLessonId?.takeIf { it.isNotBlank() } ?: ""
+                                    navStack.add(ScreenNav.TopicLearning(courseId, topicId))
                                 }
                             )
                         }

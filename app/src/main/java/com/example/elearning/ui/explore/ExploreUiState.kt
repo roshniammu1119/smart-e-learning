@@ -20,8 +20,25 @@ data class CourseExploreItem(
 data class ExploreUiState(
     val searchQuery: String = "",
     val selectedCategory: String = "All",
-    val categories: List<String> = listOf("All", "Artificial Intelligence", "UI/UX Design", "Web Development", "App Development", "Data Science", "Programming"),
+    val categories: List<String> = listOf(
+        "All",
+        "Natural Language Processing",
+        "Programming",
+        "Web Development",
+        "Artificial Intelligence",
+        "Data Science",
+        "Database",
+        "App Development",
+        "UI/UX Design",
+        "Cloud & DevOps",
+        "Cybersecurity",
+        "Computer Science"
+    ),
     val personalizedCourses: List<CourseExploreItem> = emptyList(),
+    val isSearching: Boolean = false,
+    val aiGeneratedCourse: Boolean = false,
+    val searchStatusMessage: String? = null,
+    val backendSearchCourses: List<CourseExploreItem>? = null,
     val courses: List<CourseExploreItem> = listOf(
         CourseExploreItem(
             id = "exp1",
@@ -120,33 +137,41 @@ data class ExploreUiState(
     val enrolledCourseIds: Set<String> = setOf("exp2")
 ) {
     val filteredCourses: List<CourseExploreItem>
-        get() = courses.filter { course ->
-            // 1. Category Filter: Matches if "All" is selected or if course category matches exactly
-            val matchesCategory = (selectedCategory == "All" || course.category.equals(selectedCategory, ignoreCase = true))
-
-            // 2. Search Query Filter: Matches Course Name, Description, Skills, or Category
+        get() {
             val trimmedQuery = searchQuery.trim()
-            val matchesQuery = if (trimmedQuery.isEmpty()) {
-                true
-            } else {
-                val queryLower = trimmedQuery.lowercase()
-                val words = queryLower.split("\\s+".toRegex()).filter { it.isNotEmpty() }
-
-                val titleMatch = course.title.lowercase().contains(queryLower)
-                val descMatch = course.description.lowercase().contains(queryLower)
-                val catMatch = course.category.lowercase().contains(queryLower)
-                val skillMatch = course.skills.any { it.lowercase().contains(queryLower) }
-
-                val allWordsMatch = words.isNotEmpty() && words.all { word ->
-                    course.title.lowercase().contains(word) ||
-                    course.description.lowercase().contains(word) ||
-                    course.category.lowercase().contains(word) ||
-                    course.skills.any { it.lowercase().contains(word) }
-                }
-
-                titleMatch || descMatch || catMatch || skillMatch || allWordsMatch
+            if (trimmedQuery.isNotEmpty() && backendSearchCourses != null) {
+                return backendSearchCourses
+                    .distinctBy { it.id }
+                    .filter { course ->
+                        selectedCategory == "All" || course.category.equals(selectedCategory, ignoreCase = true)
+                    }
             }
 
-            matchesCategory && matchesQuery
+            return courses
+                .distinctBy { it.id }
+                .filter { course ->
+                    val matchesCategory = (selectedCategory == "All" || course.category.equals(selectedCategory, ignoreCase = true))
+                    val matchesQuery = if (trimmedQuery.isEmpty()) {
+                        true
+                    } else {
+                        val queryLower = trimmedQuery.lowercase()
+                        val words = queryLower.split("\\s+".toRegex()).filter { it.isNotEmpty() }
+
+                        val titleMatch = course.title.lowercase().contains(queryLower)
+                        val descMatch = course.description.lowercase().contains(queryLower)
+                        val catMatch = course.category.lowercase().contains(queryLower)
+                        val skillMatch = course.skills.any { it.lowercase().contains(queryLower) }
+
+                        val allWordsMatch = words.isNotEmpty() && words.all { word ->
+                            course.title.lowercase().contains(word) ||
+                                course.description.lowercase().contains(word) ||
+                                course.category.lowercase().contains(word) ||
+                                course.skills.any { it.lowercase().contains(word) }
+                        }
+
+                        titleMatch || descMatch || catMatch || skillMatch || allWordsMatch
+                    }
+                    matchesCategory && matchesQuery
+                }
         }
 }

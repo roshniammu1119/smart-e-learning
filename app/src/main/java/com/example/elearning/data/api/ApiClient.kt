@@ -17,6 +17,7 @@ import com.example.elearning.ui.curriculum.CurriculumUiState
 import com.example.elearning.ui.curriculum.LessonItem
 import com.example.elearning.ui.explore.CourseExploreItem
 import com.example.elearning.ui.home.CourseCardData
+import com.example.elearning.ui.home.WeeklyActivity
 import com.example.elearning.ui.lessonnotes.NoteItem
 import com.example.elearning.ui.mylearning.EnrolledCourseData
 import com.example.elearning.ui.notifications.NotificationItem
@@ -27,7 +28,7 @@ import com.example.elearning.ui.planner.StudySession
 import com.example.elearning.ui.quiz.QuizOption
 import com.example.elearning.ui.quiz.QuizUiState
 import com.example.elearning.ui.quizresults.QuizResultsUiState
-import com.example.elearning.ui.videolesson.VideoLessonUiState
+import com.example.elearning.ui.learning.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -219,8 +220,8 @@ class ApiClient(private val context: Context) {
             val token = getAuthToken()
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 20000
+                readTimeout = 75000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "application/json")
@@ -289,8 +290,8 @@ class ApiClient(private val context: Context) {
             val token = getAuthToken()
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 20000
+                readTimeout = 75000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "application/json")
@@ -464,8 +465,8 @@ class ApiClient(private val context: Context) {
             val token = getAuthToken()
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 20000
+                readTimeout = 75000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "application/json")
@@ -507,8 +508,8 @@ class ApiClient(private val context: Context) {
             val token = getAuthToken()
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 20000
+                readTimeout = 75000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "application/json")
@@ -624,8 +625,8 @@ class ApiClient(private val context: Context) {
             val token = getAuthToken()
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 20000
+                readTimeout = 75000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "application/json")
@@ -770,17 +771,30 @@ class ApiClient(private val context: Context) {
     // 3. COURSES & EXPLORE APIS
     // =========================================================================
 
-    suspend fun fetchCourses(category: String = "All", search: String = ""): Result<List<CourseExploreItem>> = withContext(Dispatchers.IO) {
+    data class SmartCourseSearchResult(
+        val courses: List<CourseExploreItem>,
+        val aiGenerated: Boolean = false,
+        val searchMessage: String = ""
+    )
+
+    suspend fun fetchCoursesSmart(
+        category: String = "All",
+        search: String = "",
+        allowAi: Boolean = false
+    ): Result<SmartCourseSearchResult> = withContext(Dispatchers.IO) {
         val uid = getLoggedInUserId()
         try {
             val encCat = URLEncoder.encode(category, "UTF-8")
             val encSearch = URLEncoder.encode(search, "UTF-8")
-            val endpoint = "${ApiConfig.COURSES_URL}?category=$encCat&search=$encSearch&user_id=$uid"
+            val endpoint = buildString {
+                append("${ApiConfig.COURSES_URL}?category=$encCat&search=$encSearch&user_id=$uid")
+                if (allowAi && search.isNotBlank()) append("&allow_ai=1")
+            }
 
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 15000
+                readTimeout = if (allowAi && search.isNotBlank()) 65000 else 15000
                 setRequestProperty("Accept", "application/json")
             }
 
@@ -835,13 +849,30 @@ class ApiClient(private val context: Context) {
                             )
                         )
                     }
-                    return@withContext Result.success(list)
+                    return@withContext Result.success(
+                        SmartCourseSearchResult(
+                            courses = list.distinctBy { it.id },
+                            aiGenerated = json.optBoolean("ai_generated", false),
+                            searchMessage = json.optSafeString("search_message", "")
+                        )
+                    )
                 }
             }
-        } catch (_: Exception) {}
+            return@withContext Result.failure(Exception("Unable to search courses right now."))
+        } catch (e: Exception) {
+            return@withContext Result.failure(Exception(formatErrorMessage(e, "Searching courses")))
+        }
+    }
 
-        // Fallback default courses with rich skills
-        Result.success(getDefaultExploreCourses())
+    suspend fun fetchCourses(category: String = "All", search: String = ""): Result<List<CourseExploreItem>> = withContext(Dispatchers.IO) {
+        val smart = fetchCoursesSmart(category, search, allowAi = false)
+        if (smart.isSuccess) {
+            return@withContext Result.success(smart.getOrNull()?.courses.orEmpty())
+        }
+        if (search.isBlank()) {
+            return@withContext Result.success(getDefaultExploreCourses())
+        }
+        Result.failure(smart.exceptionOrNull() ?: Exception("Search unavailable"))
     }
 
     private fun getSkillsForCourse(id: String, title: String, category: String): List<String> {
@@ -1067,9 +1098,101 @@ class ApiClient(private val context: Context) {
     // 4. ENROLLED LEARNING APIS
     // =========================================================================
 
-    suspend fun fetchEnrolledCourses(filter: String = "All"): Result<List<EnrolledCourseData>> = withContext(Dispatchers.IO) {
+    private fun requireAuthenticatedUserId(): Int {
         val uid = getLoggedInUserId()
-        val userIdParam = if (uid > 0) uid else 1
+        return if (uid > 0 && hasActiveSession()) uid else 0
+    }
+
+    data class HomeDashboardData(
+        val overallProgressPercent: Float = 0f,
+        val completedCoursesCount: Int = 0,
+        val ongoingCoursesCount: Int = 0,
+        val totalLearningHours: Float = 0f,
+        val streakDays: Int = 0,
+        val dailyMinutesDone: Int = 0,
+        val dailyGoalMinutes: Int = 35,
+        val weeklyActivity: List<WeeklyActivity> = listOf(
+            WeeklyActivity("Mon", 0, 0f),
+            WeeklyActivity("Tue", 0, 0f),
+            WeeklyActivity("Wed", 0, 0f),
+            WeeklyActivity("Thu", 0, 0f),
+            WeeklyActivity("Fri", 0, 0f),
+            WeeklyActivity("Sat", 0, 0f),
+            WeeklyActivity("Sun", 0, 0f)
+        ),
+        val continueLearningCourse: CourseCardData? = null
+    )
+
+    suspend fun fetchHomeDashboard(): Result<HomeDashboardData> = withContext(Dispatchers.IO) {
+        val uid = requireAuthenticatedUserId()
+        if (uid <= 0) {
+            return@withContext Result.success(HomeDashboardData())
+        }
+        try {
+            val endpoint = "${ApiConfig.LEARNING_DASHBOARD_URL}?user_id=$uid"
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                applyCommonHeaders(this)
+            }
+            val (code, text) = readConnectionText(conn)
+            val json = parseJsonObjectSafe(text)
+            if (code in 200..299 && json?.optBoolean("success", false) == true) {
+                val weekArr = json.optJSONArray("weekly_activity") ?: JSONArray()
+                val weekly = mutableListOf<WeeklyActivity>()
+                for (i in 0 until weekArr.length()) {
+                    val w = weekArr.optJSONObject(i) ?: continue
+                    weekly.add(
+                        WeeklyActivity(
+                            day = w.optString("day", ""),
+                            minutes = w.optInt("minutes", 0),
+                            heightRatio = w.optDouble("heightRatio", 0.0).toFloat()
+                        )
+                    )
+                }
+                val contObj = json.optJSONObject("continue_learning_course")
+                val continueCourse = contObj?.let { c ->
+                    CourseCardData(
+                        id = c.optString("id", ""),
+                        title = c.optString("title", ""),
+                        category = c.optString("category", ""),
+                        rating = c.optDouble("rating", 4.8).toFloat(),
+                        duration = c.optString("duration", "8h total"),
+                        level = c.optString("level", "Beginner"),
+                        progressPercent = c.optDouble("progress_percent", 0.0).toFloat(),
+                        completedLessons = c.optInt("completed_lessons", 0),
+                        totalLessons = c.optInt("total_lessons", 0),
+                        nextLesson = c.optString("next_lesson", ""),
+                        isEnrolled = c.optBoolean("is_enrolled", true),
+                        imageUrl = ApiConfig.getFullUrl(c.optString("thumbnail_url", ""))
+                    )
+                }?.takeIf { it.id.isNotBlank() }
+
+                return@withContext Result.success(
+                    HomeDashboardData(
+                        overallProgressPercent = json.optDouble("overall_progress_percent", 0.0).toFloat(),
+                        completedCoursesCount = json.optInt("completed_courses_count", 0),
+                        ongoingCoursesCount = json.optInt("ongoing_courses_count", 0),
+                        totalLearningHours = json.optDouble("total_learning_hours", 0.0).toFloat(),
+                        streakDays = json.optInt("streak_days", 0),
+                        dailyMinutesDone = json.optInt("daily_minutes_done", 0),
+                        dailyGoalMinutes = json.optInt("daily_goal_minutes", 35),
+                        weeklyActivity = if (weekly.size == 7) weekly else HomeDashboardData().weeklyActivity,
+                        continueLearningCourse = continueCourse
+                    )
+                )
+            }
+        } catch (_: Exception) {}
+
+        Result.failure(Exception("Unable to load dashboard"))
+    }
+
+    suspend fun fetchEnrolledCourses(filter: String = "All"): Result<List<EnrolledCourseData>> = withContext(Dispatchers.IO) {
+        val userIdParam = requireAuthenticatedUserId()
+        if (userIdParam <= 0) {
+            return@withContext Result.success(emptyList())
+        }
         try {
             val encFilter = URLEncoder.encode(filter, "UTF-8")
             val endpoint = "${ApiConfig.ENROLLED_COURSES_URL}?user_id=$userIdParam&filter=$encFilter"
@@ -1078,7 +1201,7 @@ class ApiClient(private val context: Context) {
                 requestMethod = "GET"
                 connectTimeout = 8000
                 readTimeout = 8000
-                setRequestProperty("Accept", "application/json")
+                applyCommonHeaders(this)
             }
 
             val responseCode = connection.responseCode
@@ -1117,13 +1240,7 @@ class ApiClient(private val context: Context) {
             }
         } catch (_: Exception) {}
 
-        // Offline fallback
-        Result.success(listOf(
-            EnrolledCourseData("en1", "UX Design Foundations", "UI/UX DESIGN", "Lesson 13: Empathy Mapping & Personas", 12, 20, false, "Today"),
-            EnrolledCourseData("en2", "Python Essentials & Automation", "PROGRAMMING", "Lesson 4: Dictionaries and Set Operations", 3, 12, false, "Yesterday"),
-            EnrolledCourseData("en3", "Generative AI for Product Designers", "ARTIFICIAL INTELLIGENCE", "Lesson 2: Prompt Engineering & Tooling", 1, 10, false, "3 days ago"),
-            EnrolledCourseData("en4", "HTML5 & Modern CSS3 Masterclass", "WEB DEVELOPMENT", "Completed All Modules", 15, 15, true, "Oct 20, 2026")
-        ))
+        Result.failure(Exception("Unable to load enrolled courses"))
     }
 
     suspend fun enrollInCourse(courseId: String): Result<Boolean> = withContext(Dispatchers.IO) {
@@ -1139,8 +1256,8 @@ class ApiClient(private val context: Context) {
             val token = getAuthToken()
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 20000
+                readTimeout = 75000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "application/json")
@@ -1193,137 +1310,586 @@ class ApiClient(private val context: Context) {
     // 5. LESSONS & VIDEO APIS
     // =========================================================================
 
-    suspend fun fetchLessonDetails(courseId: String, lessonId: String = "", lessonNumber: Int = 0): Result<VideoLessonUiState> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
-        val userIdParam = if (uid > 0) uid else 1
+    // =========================================================================
+    // 5. DYNAMIC AI LEARNING MODULE (FLASHCARDS, NOTES, QUIZZES, TOPICS)
+    // =========================================================================
+
+    private fun applyCommonHeaders(conn: HttpURLConnection, hasJsonBody: Boolean = false) {
+        conn.setRequestProperty("Accept", "application/json")
+        conn.setRequestProperty("ngrok-skip-browser-warning", "true")
+        if (hasJsonBody) {
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+        }
+        val token = getAuthToken()
+        if (!token.isNullOrBlank()) {
+            conn.setRequestProperty("Authorization", "Bearer $token")
+        }
+    }
+
+    private fun readConnectionText(conn: HttpURLConnection): Pair<Int, String> {
+        val code = conn.responseCode
+        val stream = (if (code in 200..299) conn.inputStream else conn.errorStream) ?: conn.inputStream
+        val text = if (stream != null) BufferedReader(InputStreamReader(stream)).use { it.readText() } else "{}"
+        return code to text
+    }
+
+    private fun parseJsonObjectSafe(rawText: String): JSONObject? {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty() || !trimmed.startsWith("{")) {
+            return null
+        }
+        return try {
+            JSONObject(trimmed)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun JSONObject.optSafeString(key: String, fallback: String = ""): String {
+        if (!has(key) || isNull(key)) return fallback
+        val value = optString(key, fallback)
+        return if (value.equals("null", ignoreCase = true)) fallback else value
+    }
+
+    suspend fun fetchCourseTopics(courseId: String): Result<Triple<String, String, Pair<Int, List<LearningTopicItem>>>> =
+        fetchCourseTopicsDetailed(courseId).map {
+            Triple(it.courseTitle, it.recommendedDifficulty, Pair(it.masteryPercent, it.topics))
+        }
+
+    suspend fun fetchCourseTopicsDetailed(courseId: String): Result<CourseTopicsFetchResult> = withContext(Dispatchers.IO) {
+        val userIdParam = requireAuthenticatedUserId()
         try {
-            val endpoint = buildString {
-                append("${ApiConfig.LESSON_DETAILS_URL}?course_id=${URLEncoder.encode(courseId, "UTF-8")}&user_id=$userIdParam")
-                if (lessonId.isNotBlank()) {
-                    append("&lesson_id=${URLEncoder.encode(lessonId, "UTF-8")}")
-                }
-                if (lessonNumber > 0) {
-                    append("&lesson_number=$lessonNumber")
-                }
-            }
+            val endpoint = "${ApiConfig.LEARNING_TOPICS_URL}?course_id=${URLEncoder.encode(courseId, "UTF-8")}&user_id=$userIdParam"
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 8000
-                setRequestProperty("Accept", "application/json")
+                connectTimeout = 15000
+                readTimeout = 20000
+                applyCommonHeaders(this)
             }
-
-            val responseCode = connection.responseCode
-            val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
-            val responseText = BufferedReader(InputStreamReader(stream)).use { it.readText() }
-
-            if (responseCode in 200..299) {
-                val json = JSONObject(responseText)
-                if (json.optBoolean("success", false)) {
-                    val l = json.getJSONObject("lesson")
-                    val videoAvailable = l.optBoolean("video_available", true)
-                    val videoErrMsg = if (l.has("video_error_message") && !l.isNull("video_error_message")) l.getString("video_error_message") else null
-                    val vidRaw = l.optString("video_url", "")
-                    val fullVidUrl = if (vidRaw.isNotBlank() && videoAvailable) ApiConfig.getFullUrl(vidRaw) else ""
-                    val modNum = l.optInt("module_number", l.optInt("module_id", 1))
-                    val lesNum = l.optInt("lesson_number", 1)
-                    val totLes = l.optInt("total_lessons", 8)
-                    val durStr = l.optString("duration", "10:00")
-                    val instName = l.optString("instructor_name", l.optString("course_instructor", "Course Instructor"))
-                    val lastPosSec = l.optInt("last_position_seconds", 0)
-                    val durSec = l.optInt("duration_seconds", 0)
-                    val courseTitle = l.optString("course_title", if (courseId == "python1" || courseId == "exp6") "Python Programming" else "UI Design Foundations")
-                    val lessonTitle = l.optString("title", "Lesson $lesNum")
-
-                    return@withContext Result.success(
-                        VideoLessonUiState(
-                            courseId = l.optString("course_id", courseId),
-                            lessonId = l.optString("id", lessonId.ifEmpty { "l$lesNum" }),
-                            courseTitle = courseTitle,
-                            moduleNumber = modNum,
-                            moduleTitle = l.optString("module_title", "Module $modNum"),
-                            lessonNumber = lesNum,
-                            totalLessons = totLes,
-                            moduleLessonInfo = l.optString("module_lesson_info", "Module $modNum · Lesson $lesNum of $totLes"),
-                            videoTag = l.optString("video_tag", "EDUCATIONAL LESSON"),
-                            lessonTitle = lessonTitle,
-                            description = l.optString("description", "Comprehensive educational lesson on $lessonTitle."),
-                            instructorName = instName,
-                            duration = durStr,
-                            instructorAndDuration = "With $instName · $durStr",
-                            videoUrl = fullVidUrl,
-                            videoAvailable = fullVidUrl.isNotBlank() && videoAvailable,
-                            videoErrorMessage = videoErrMsg ?: if (fullVidUrl.isBlank()) "Educational video currently unavailable" else null,
-                            transcriptTime = l.optString("transcript_time", "01:00 · KEY CONCEPT"),
-                            transcriptQuote = l.optString("transcript_quote", "\"Learning by doing is the key to mastering this concept.\""),
-                            transcriptExplanation = l.optString("transcript_explanation", "Review the lesson materials and practice the demonstrated examples."),
-                            notes = l.optString("notes", "• Key concept overview and fundamentals.\n• Practical applications and real-world examples.\n• Summary of core principles."),
-                            resources = l.optString("resources", "📄 Lesson Study Guide (PDF)\n🔗 Reference Documentation & Interactive Practice"),
-                            nextLessonId = if (l.has("next_lesson_id") && !l.isNull("next_lesson_id")) l.getString("next_lesson_id") else "",
-                            nextLessonText = l.optString("next_lesson_text", "Up next: Next Sequential Lesson"),
-                            lastPositionSeconds = lastPosSec,
-                            currentPositionMs = (lastPosSec * 1000).toLong(),
-                            durationMs = if (durSec > 0) (durSec * 1000).toLong() else 600000L,
-                            isCompleted = l.optBoolean("is_completed", false)
+            val (code, text) = readConnectionText(connection)
+            val json = parseJsonObjectSafe(text)
+                ?: return@withContext Result.failure(Exception("Server returned an invalid or empty topics response. Please retry."))
+            if (code in 200..299 && json.optBoolean("success", false)) {
+                val cObj = json.optJSONObject("course")
+                val cTitle = cObj?.optSafeString("title", "Course") ?: "Course"
+                val recDiff = json.optSafeString("recommended_difficulty", "Beginner")
+                val mastery = json.optInt("mastery_percent", 0)
+                val recNextId = json.optJSONObject("recommended_next_topic")?.optSafeString("topic_id", "")?.takeIf { it.isNotBlank() }
+                val arr = json.optJSONArray("topics") ?: JSONArray()
+                val list = mutableListOf<LearningTopicItem>()
+                for (i in 0 until arr.length()) {
+                    val t = arr.optJSONObject(i) ?: continue
+                    val p = t.optJSONObject("progress")
+                    val tId = t.optSafeString("id", "")
+                    if (tId.isBlank()) continue
+                    list.add(
+                        LearningTopicItem(
+                            id = tId,
+                            courseId = t.optSafeString("course_id", courseId),
+                            subject = t.optSafeString("subject", ""),
+                            topicName = t.optSafeString("topic_name", ""),
+                            subtopicName = t.optSafeString("subtopic_name", t.optSafeString("topic_name", "")),
+                            difficultyLevel = t.optSafeString("difficulty_level", "Beginner"),
+                            orderIndex = t.optInt("order_index", i + 1),
+                            masteryStatus = p?.optSafeString("mastery_status", "not_started") ?: "not_started",
+                            latestQuizScore = if (p != null && p.has("latest_quiz_score") && !p.isNull("latest_quiz_score")) p.optInt("latest_quiz_score") else null,
+                            flashcardsKnown = p?.optInt("flashcards_known", 0) ?: 0,
+                            flashcardsNeedReview = p?.optInt("flashcards_need_review", 0) ?: 0
                         )
                     )
                 }
+                return@withContext Result.success(
+                    CourseTopicsFetchResult(
+                        courseTitle = cTitle,
+                        recommendedDifficulty = recDiff,
+                        masteryPercent = mastery,
+                        recommendedNextTopicId = recNextId,
+                        topics = list
+                    )
+                )
             }
-        } catch (_: Exception) {}
-
-        val fallbackTitle = when (courseId) {
-            "python1", "exp6" -> "Python Programming"
-            "java1" -> "Java Programming"
-            "db1" -> "Database Management"
-            "exp3" -> "Web Development"
-            else -> "Course Curriculum"
+            return@withContext Result.failure(Exception(json.optSafeString("message", "Unable to load topics")))
+        } catch (e: Exception) {
+            return@withContext Result.failure(Exception(formatErrorMessage(e, "Loading course topics")))
         }
-        Result.success(
-            VideoLessonUiState(
-                courseId = courseId,
-                lessonId = lessonId.ifEmpty { "l1" },
-                courseTitle = fallbackTitle,
-                videoAvailable = false,
-                videoErrorMessage = "Could not connect to video server. Please check your network connection."
-            )
-        )
     }
 
-    suspend fun updateVideoProgress(
+    suspend fun fetchDynamicFlashcards(
         courseId: String,
-        lessonId: String,
-        positionSeconds: Int,
-        durationSeconds: Int,
-        isCompleted: Boolean = false
-    ): Result<Boolean> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
-        if (uid <= 0) return@withContext Result.success(true)
+        topicId: String,
+        difficulty: String,
+        regenerate: Boolean = false
+    ): Result<List<FlashcardItem>> =
+        fetchDynamicFlashcardsDetailed(courseId, topicId, difficulty, regenerate).map { it.flashcards }
 
+    suspend fun fetchDynamicFlashcardsDetailed(
+        courseId: String,
+        topicId: String,
+        difficulty: String,
+        regenerate: Boolean = false
+    ): Result<FlashcardsFetchResult> = withContext(Dispatchers.IO) {
+        val userIdParam = requireAuthenticatedUserId()
         try {
-            val postJson = JSONObject().apply {
-                put("user_id", uid)
-                put("course_id", courseId)
-                put("lesson_id", lessonId)
-                put("last_position_seconds", positionSeconds)
-                put("duration_seconds", durationSeconds)
-                put("is_completed", if (isCompleted) 1 else 0)
+            val endpoint = buildString {
+                append("${ApiConfig.LEARNING_FLASHCARDS_URL}?course_id=${URLEncoder.encode(courseId, "UTF-8")}")
+                append("&topic_id=${URLEncoder.encode(topicId, "UTF-8")}")
+                append("&difficulty=${URLEncoder.encode(difficulty, "UTF-8")}")
+                append("&user_id=$userIdParam")
+                if (regenerate) append("&regenerate=1")
             }
-            val endpoint = ApiConfig.UPDATE_VIDEO_PROGRESS_URL
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 20000
+                readTimeout = 75000
+                applyCommonHeaders(this)
+            }
+            val (code, text) = readConnectionText(connection)
+            val json = parseJsonObjectSafe(text)
+                ?: return@withContext Result.failure(Exception("Server returned an invalid or empty flashcards response. Please retry."))
+            if (code in 200..299 && json.optBoolean("success", false)) {
+                val arr = json.optJSONArray("flashcards") ?: JSONArray()
+                val seenQuestions = mutableSetOf<String>()
+                val list = mutableListOf<FlashcardItem>()
+                for (i in 0 until arr.length()) {
+                    val f = arr.optJSONObject(i) ?: continue
+                    val cardId = f.optInt("id", 0)
+                    val frontQ = f.optSafeString("front_question", "").trim()
+                    val backA = f.optSafeString("back_answer", "").trim()
+                    if (cardId <= 0 || frontQ.isBlank() || backA.isBlank()) continue
+                    if (!seenQuestions.add(frontQ.lowercase())) continue
+                    val ptsArr = f.optJSONArray("important_points") ?: JSONArray()
+                    val pts = (0 until ptsArr.length()).mapNotNull { idx ->
+                        if (ptsArr.isNull(idx)) null else ptsArr.optString(idx, "").trim().takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+                    }
+                    list.add(
+                        FlashcardItem(
+                            id = cardId,
+                            courseId = f.optSafeString("course_id", courseId),
+                            topicId = f.optSafeString("topic_id", topicId),
+                            difficultyLevel = f.optSafeString("difficulty_level", difficulty),
+                            frontQuestion = frontQ,
+                            conceptTag = f.optSafeString("concept_tag", ""),
+                            backAnswer = backA,
+                            explanation = f.optSafeString("explanation", ""),
+                            importantPoints = pts,
+                            exampleText = f.optSafeString("example_text", ""),
+                            userStatus = f.optSafeString("user_status", "unseen"),
+                            isBookmarked = f.optBoolean("is_bookmarked", false)
+                        )
+                    )
+                }
+                return@withContext Result.success(
+                    FlashcardsFetchResult(
+                        flashcards = list,
+                        slmConfigured = json.optBoolean("slm_configured", false),
+                        slmModel = json.optSafeString("slm_model", ""),
+                        datasetSource = json.optSafeString("dataset_source", "")
+                    )
+                )
+            }
+            return@withContext Result.failure(Exception(json.optSafeString("message", "Unable to load flashcards")))
+        } catch (e: Exception) {
+            return@withContext Result.failure(Exception(formatErrorMessage(e, "Loading flashcards")))
+        }
+    }
+
+    suspend fun saveFlashcardProgress(
+        flashcardId: Int,
+        status: String,
+        isBookmarked: Boolean
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        val userIdParam = requireAuthenticatedUserId()
+        if (userIdParam <= 0) return@withContext Result.success(false)
+        try {
+            val body = JSONObject().apply {
+                put("action", "progress")
+                put("user_id", userIdParam)
+                put("flashcard_id", flashcardId)
+                put("status", status)
+                put("is_bookmarked", isBookmarked)
+            }
+            val conn = (URL(ApiConfig.LEARNING_FLASHCARDS_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 6000
-                readTimeout = 6000
+                connectTimeout = 10000
+                readTimeout = 12000
                 doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                setRequestProperty("Accept", "application/json")
+                applyCommonHeaders(this, hasJsonBody = true)
             }
-            OutputStreamWriter(connection.outputStream).use { writer ->
-                writer.write(postJson.toString())
-                writer.flush()
+            OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
+            val (code, text) = readConnectionText(conn)
+            val json = parseJsonObjectSafe(text)
+            val ok = code in 200..299 && (json?.optBoolean("success", true) ?: false)
+            return@withContext if (ok) {
+                Result.success(true)
+            } else {
+                Result.failure(Exception(json?.optSafeString("message", "Could not save flashcard progress") ?: "Could not save flashcard progress"))
             }
-            Result.success(connection.responseCode in 200..299)
-        } catch (_: Exception) {
-            Result.success(true)
+        } catch (e: Exception) {
+            return@withContext Result.failure(Exception(formatErrorMessage(e, "Saving flashcard progress")))
+        }
+    }
+
+    suspend fun fetchStructuredNotes(
+        courseId: String,
+        topicId: String,
+        difficulty: String,
+        regenerate: Boolean = false
+    ): Result<StructuredNoteData> = withContext(Dispatchers.IO) {
+        val userIdParam = requireAuthenticatedUserId()
+        try {
+            val endpoint = buildString {
+                append("${ApiConfig.LEARNING_NOTES_URL}?course_id=${URLEncoder.encode(courseId, "UTF-8")}")
+                append("&topic_id=${URLEncoder.encode(topicId, "UTF-8")}")
+                append("&difficulty=${URLEncoder.encode(difficulty, "UTF-8")}")
+                append("&user_id=$userIdParam")
+                if (regenerate) append("&regenerate=1")
+            }
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 20000
+                readTimeout = 75000
+                applyCommonHeaders(this)
+            }
+            val (code, text) = readConnectionText(conn)
+            val json = JSONObject(text)
+            if (code in 200..299 && json.optBoolean("success", false)) {
+                val n = json.getJSONObject("note")
+                val objArr = n.optJSONArray("learning_objectives") ?: JSONArray()
+                val conArr = n.optJSONArray("important_concepts") ?: JSONArray()
+                val defArr = n.optJSONArray("key_definitions") ?: JSONArray()
+                val exArr = n.optJSONArray("real_world_examples") ?: JSONArray()
+                val ptArr = n.optJSONArray("important_points") ?: JSONArray()
+                val pqArr = n.optJSONArray("practice_questions") ?: JSONArray()
+
+                return@withContext Result.success(
+                    StructuredNoteData(
+                        id = n.getInt("id"),
+                        title = n.getString("title"),
+                        difficultyLevel = n.optString("difficulty_level", difficulty),
+                        introduction = n.optString("introduction", ""),
+                        objectives = (0 until objArr.length()).map { objArr.getString(it) },
+                        concepts = (0 until conArr.length()).map {
+                            val o = conArr.getJSONObject(it)
+                            o.optString("name", "") to o.optString("detail", "")
+                        },
+                        detailedExplanation = n.optString("detailed_explanation", ""),
+                        definitions = (0 until defArr.length()).map {
+                            val d = defArr.getJSONObject(it)
+                            Triple(d.optString("term", ""), d.optString("definition", ""), d.optString("example", ""))
+                        },
+                        examples = (0 until exArr.length()).map {
+                            val e = exArr.getJSONObject(it)
+                            Triple(e.optString("title", ""), e.optString("code", ""), e.optString("outcome", ""))
+                        },
+                        importantPoints = (0 until ptArr.length()).map { ptArr.getString(it) },
+                        summary = n.optString("summary", ""),
+                        practiceQuestions = (0 until pqArr.length()).map {
+                            val q = pqArr.getJSONObject(it)
+                            q.optString("question", "") to q.optString("answer", "")
+                        },
+                        isSaved = n.optBoolean("is_saved", false),
+                        isBookmarked = n.optBoolean("is_bookmarked", false),
+                        datasetSource = json.optString("dataset_source", "")
+                    )
+                )
+            }
+            return@withContext Result.failure(Exception(json.optString("message", "Notes unavailable")))
+        } catch (e: Exception) {
+            return@withContext Result.failure(Exception(formatErrorMessage(e, "Loading study notes")))
+        }
+    }
+
+    suspend fun fetchSavedStructuredNotes(courseId: String = ""): Result<List<SavedNoteSummary>> = withContext(Dispatchers.IO) {
+        val userIdParam = requireAuthenticatedUserId()
+        if (userIdParam <= 0) return@withContext Result.success(emptyList())
+        try {
+            val endpoint = buildString {
+                append("${ApiConfig.LEARNING_NOTES_URL}?user_id=$userIdParam&bookmarked_only=1")
+                if (courseId.isNotBlank()) append("&course_id=${URLEncoder.encode(courseId, "UTF-8")}")
+            }
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10000
+                readTimeout = 12000
+                applyCommonHeaders(this)
+            }
+            val (code, text) = readConnectionText(conn)
+            val json = JSONObject(text)
+            if (code in 200..299 && json.optBoolean("success", false)) {
+                val arr = json.optJSONArray("saved_notes") ?: JSONArray()
+                val list = (0 until arr.length()).map {
+                    val row = arr.getJSONObject(it)
+                    SavedNoteSummary(
+                        id = row.optInt("id", 0),
+                        courseId = row.optString("course_id", ""),
+                        courseTitle = row.optString("course_title", ""),
+                        topicId = row.optString("topic_id", ""),
+                        subtopicName = row.optString("subtopic_name", ""),
+                        difficultyLevel = row.optString("difficulty_level", "Beginner"),
+                        title = row.optString("title", "Study Notes")
+                    )
+                }
+                return@withContext Result.success(list)
+            }
+            return@withContext Result.failure(Exception(json.optString("message", "Unable to load saved notes")))
+        } catch (e: Exception) {
+            return@withContext Result.failure(Exception(formatErrorMessage(e, "Loading saved notes")))
+        }
+    }
+
+    suspend fun updateNoteBookmark(noteId: Int, action: String, value: Boolean): Result<Boolean> = withContext(Dispatchers.IO) {
+        val userIdParam = requireAuthenticatedUserId()
+        if (userIdParam <= 0) return@withContext Result.success(false)
+        try {
+            val body = JSONObject().apply {
+                put("action", action)
+                put("user_id", userIdParam)
+                put("note_id", noteId)
+                if (action == "save") put("is_saved", value) else put("is_bookmarked", value)
+            }
+            val conn = (URL(ApiConfig.LEARNING_NOTES_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 10000
+                readTimeout = 12000
+                doOutput = true
+                applyCommonHeaders(this, hasJsonBody = true)
+            }
+            OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
+            val (code, text) = readConnectionText(conn)
+            val json = parseJsonObjectSafe(text)
+            val ok = code in 200..299 && (json?.optBoolean("success", true) ?: false)
+            return@withContext if (ok) {
+                Result.success(true)
+            } else {
+                Result.failure(Exception(json?.optSafeString("message", "Could not save flashcard progress") ?: "Could not save flashcard progress"))
+            }
+        } catch (e: Exception) {
+            return@withContext Result.failure(Exception(formatErrorMessage(e, "Updating note bookmark")))
+        }
+    }
+
+    suspend fun fetchDynamicQuiz(
+        courseId: String,
+        topicId: String,
+        difficulty: String,
+        regenerate: Boolean = false
+    ): Result<List<DynamicQuizQuestionItem>> =
+        fetchDynamicQuizDetailed(courseId, topicId, difficulty, regenerate).map { it.questions }
+
+    suspend fun fetchDynamicQuizDetailed(
+        courseId: String,
+        topicId: String,
+        difficulty: String,
+        regenerate: Boolean = false
+    ): Result<QuizFetchResult> = withContext(Dispatchers.IO) {
+        val userIdParam = requireAuthenticatedUserId()
+        try {
+            val endpoint = buildString {
+                append("${ApiConfig.LEARNING_QUIZ_URL}?course_id=${URLEncoder.encode(courseId, "UTF-8")}")
+                append("&topic_id=${URLEncoder.encode(topicId, "UTF-8")}")
+                append("&difficulty=${URLEncoder.encode(difficulty, "UTF-8")}")
+                append("&user_id=$userIdParam")
+                if (regenerate) append("&regenerate=1")
+            }
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 20000
+                readTimeout = 75000
+                applyCommonHeaders(this)
+            }
+            val (code, text) = readConnectionText(conn)
+            val json = JSONObject(text)
+            if (code in 200..299 && json.optBoolean("success", false)) {
+                val arr = json.getJSONArray("questions")
+                val list = mutableListOf<DynamicQuizQuestionItem>()
+                for (i in 0 until arr.length()) {
+                    val q = arr.getJSONObject(i)
+                    val optsArr = q.optJSONArray("options") ?: JSONArray()
+                    val opts = (0 until optsArr.length()).map { optsArr.getString(it) }
+                    list.add(
+                        DynamicQuizQuestionItem(
+                            id = q.getInt("id"),
+                            questionType = q.optString("question_type", "MCQ"),
+                            difficultyLevel = q.optString("difficulty_level", difficulty),
+                            questionText = q.getString("question_text"),
+                            options = opts,
+                            explanation = q.optString("explanation", "")
+                        )
+                    )
+                }
+                return@withContext Result.success(
+                    QuizFetchResult(
+                        questions = list,
+                        slmConfigured = json.optBoolean("slm_configured", false),
+                        slmModel = json.optString("slm_model", ""),
+                        datasetSource = json.optString("dataset_source", "")
+                    )
+                )
+            }
+            return@withContext Result.failure(Exception(json.optString("message", "Quiz unavailable")))
+        } catch (e: Exception) {
+            return@withContext Result.failure(Exception(formatErrorMessage(e, "Loading quiz")))
+        }
+    }
+
+    suspend fun submitDynamicQuiz(
+        courseId: String,
+        topicId: String,
+        difficulty: String,
+        answers: Map<Int, String>
+    ): Result<TopicQuizResultData> = withContext(Dispatchers.IO) {
+        val userIdParam = requireAuthenticatedUserId()
+        if (userIdParam <= 0) return@withContext Result.failure(Exception("Please sign in to save quiz progress."))
+        try {
+            val ansArray = JSONArray()
+            answers.forEach { (qid, ans) ->
+                ansArray.put(JSONObject().apply {
+                    put("question_id", qid)
+                    put("selected_answer", ans)
+                })
+            }
+            val body = JSONObject().apply {
+                put("action", "submit")
+                put("user_id", userIdParam)
+                put("course_id", courseId)
+                put("topic_id", topicId)
+                put("difficulty", difficulty)
+                put("answers", ansArray)
+            }
+            val conn = (URL(ApiConfig.LEARNING_QUIZ_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15000
+                readTimeout = 15000
+                doOutput = true
+                applyCommonHeaders(this, hasJsonBody = true)
+            }
+            OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
+            val (code, text) = readConnectionText(conn)
+            val json = JSONObject(text)
+            if (code in 200..299 && json.optBoolean("success", false)) {
+                val evArr = json.optJSONArray("evaluations") ?: JSONArray()
+                val evals = (0 until evArr.length()).map {
+                    val ev = evArr.getJSONObject(it)
+                    TopicQuizEvaluationItem(
+                        questionId = ev.getInt("question_id"),
+                        questionType = ev.optString("question_type", "MCQ"),
+                        questionText = ev.optString("question_text", ""),
+                        userAnswer = ev.optString("user_answer", ""),
+                        correctAnswer = ev.optString("correct_answer", ""),
+                        isCorrect = ev.optBoolean("is_correct", false),
+                        explanation = ev.optString("explanation", "")
+                    )
+                }
+                val nextRecJson = json.optJSONObject("next_recommendation")
+                val nextRec = nextRecJson?.let { r ->
+                    TopicRecommendationUi(
+                        courseId = r.optString("course_id", courseId),
+                        courseTitle = r.optString("course_title", ""),
+                        topicId = r.optString("topic_id", ""),
+                        topicName = r.optString("topic_name", ""),
+                        recommendationType = r.optString("recommendation_type", ""),
+                        recommendedAction = r.optString("recommended_action", ""),
+                        recommendedDifficulty = r.optString("recommended_difficulty", difficulty),
+                        reason = r.optString("reason", "")
+                    )
+                }
+                return@withContext Result.success(
+                    TopicQuizResultData(
+                        score = json.optInt("score", 0),
+                        correctCount = json.optInt("correct_count", 0),
+                        totalQuestions = json.optInt("total_questions", evals.size),
+                        passed = json.optBoolean("passed", false),
+                        message = json.optString("message", ""),
+                        recommendedDifficulty = json.optString("recommended_difficulty", difficulty),
+                        evaluations = evals,
+                        nextRecommendation = nextRec
+                    )
+                )
+            }
+            return@withContext Result.failure(Exception(json.optString("message", "Submission failed")))
+        } catch (e: Exception) {
+            return@withContext Result.failure(Exception(formatErrorMessage(e, "Submitting quiz")))
+        }
+    }
+
+    suspend fun fetchTopicRecommendations(courseId: String = ""): Result<List<TopicRecommendationUi>> = withContext(Dispatchers.IO) {
+        val userIdParam = requireAuthenticatedUserId()
+        try {
+            val endpoint = buildString {
+                append("${ApiConfig.LEARNING_RECOMMENDATIONS_URL}?user_id=$userIdParam")
+                if (courseId.isNotBlank()) append("&course_id=${URLEncoder.encode(courseId, "UTF-8")}")
+            }
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10000
+                readTimeout = 20000
+                applyCommonHeaders(this)
+            }
+            val (code, text) = readConnectionText(conn)
+            val json = JSONObject(text)
+            if (code in 200..299 && json.optBoolean("success", false)) {
+                val arr = json.optJSONArray("recommendations") ?: JSONArray()
+                val list = (0 until arr.length()).map {
+                    val r = arr.getJSONObject(it)
+                    TopicRecommendationUi(
+                        courseId = r.optString("course_id", ""),
+                        courseTitle = r.optString("course_title", ""),
+                        topicId = r.optString("topic_id", ""),
+                        topicName = r.optString("topic_name", ""),
+                        recommendationType = r.optString("recommendation_type", ""),
+                        recommendedAction = r.optString("recommended_action", ""),
+                        recommendedDifficulty = r.optString("recommended_difficulty", "Beginner"),
+                        reason = r.optString("reason", "")
+                    )
+                }
+                return@withContext Result.success(list)
+            }
+            return@withContext Result.failure(Exception(json.optString("message", "Recommendations unavailable")))
+        } catch (e: Exception) {
+            return@withContext Result.failure(Exception(formatErrorMessage(e, "Loading recommendations")))
+        }
+    }
+
+    suspend fun sendAiChatWithContext(
+        message: String,
+        courseId: String = "",
+        topicId: String = "",
+        difficultyLevel: String = ""
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val trimmed = message.trim()
+        if (trimmed.isBlank()) {
+            return@withContext Result.failure(Exception("Please enter a question about this topic."))
+        }
+        val uid = requireAuthenticatedUserId()
+        try {
+            val body = JSONObject().apply {
+                put("user_id", uid)
+                put("message", trimmed)
+                if (courseId.isNotBlank()) put("course_id", courseId)
+                if (topicId.isNotBlank()) put("topic_id", topicId)
+                if (difficultyLevel.isNotBlank()) put("difficulty_level", difficultyLevel)
+            }
+            val conn = (URL(ApiConfig.AI_CHAT_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20000
+                readTimeout = 75000
+                doOutput = true
+                applyCommonHeaders(this, hasJsonBody = true)
+            }
+            OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
+            val (code, text) = readConnectionText(conn)
+            val json = parseJsonObjectSafe(text)
+                ?: return@withContext Result.failure(Exception("Server returned an invalid or empty AI response. Please retry."))
+            if (code in 200..299 && json.optBoolean("success", false)) {
+                val reply = json.optSafeString("reply", "").trim()
+                if (reply.isNotBlank()) {
+                    return@withContext Result.success(reply)
+                }
+                return@withContext Result.failure(Exception("AI Coach returned an empty explanation. Please try again."))
+            }
+            return@withContext Result.failure(Exception(json.optSafeString("message", "AI Coach is unavailable right now.")))
+        } catch (e: Exception) {
+            return@withContext Result.failure(Exception(formatErrorMessage(e, "Asking AI Coach")))
         }
     }
 
@@ -1331,8 +1897,8 @@ class ApiClient(private val context: Context) {
         courseId: String,
         lessonId: String
     ): Result<Pair<String?, String?>> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
-        val userIdParam = if (uid > 0) uid else 1
+        val userIdParam = requireAuthenticatedUserId()
+        if (userIdParam <= 0) return@withContext Result.success(Pair(null, null))
 
         try {
             val postJson = JSONObject().apply {
@@ -1343,8 +1909,8 @@ class ApiClient(private val context: Context) {
             val endpoint = ApiConfig.COMPLETE_LESSON_URL
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 20000
+                readTimeout = 75000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "application/json")
@@ -1371,8 +1937,7 @@ class ApiClient(private val context: Context) {
     }
 
     suspend fun fetchCurriculum(courseId: String): Result<CurriculumUiState> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
-        val userIdParam = if (uid > 0) uid else 1
+        val userIdParam = requireAuthenticatedUserId()
         try {
             val endpoint = "${ApiConfig.COURSE_LESSONS_URL}?course_id=${URLEncoder.encode(courseId, "UTF-8")}&user_id=$userIdParam"
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -1452,7 +2017,8 @@ class ApiClient(private val context: Context) {
                         )
                     }
 
-                    val courseTitle = when (courseId) {
+                    val apiCourseTitle = json.optJSONObject("course")?.optString("title", "")?.takeIf { it.isNotBlank() }
+                    val courseTitle = apiCourseTitle ?: when (courseId) {
                         "python1", "exp6" -> "Python Programming"
                         "c1" -> "UI Design Foundations"
                         "java1" -> "Java Programming"
@@ -1518,16 +2084,17 @@ class ApiClient(private val context: Context) {
                             )
                         }
 
+                        val dynamicTitle = json.optString("topic_name", "").ifBlank { courseId }
                         return@withContext Result.success(
                             QuizUiState(
-                                courseTitle = "UX Design Foundations",
+                                courseTitle = dynamicTitle,
                                 currentQuestion = firstQ.optInt("question_number", 1),
                                 totalQuestions = json.optInt("total_questions", 5),
                                 questionText = firstQ.getString("question_text"),
                                 questionSubtitle = firstQ.optString("question_subtitle", "Choose the one best answer."),
                                 options = optList,
                                 selectedOptionId = if (optList.isNotEmpty()) optList[0].id else null,
-                                hintText = firstQ.optString("hint_text", "Think about the outcome, not a particular solution.")
+                                hintText = firstQ.optString("hint_text", "")
                             )
                         )
                     }
@@ -1539,10 +2106,11 @@ class ApiClient(private val context: Context) {
     }
 
     suspend fun submitQuiz(courseId: String, score: Int): Result<QuizResultsUiState> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
+        val uid = requireAuthenticatedUserId()
+        if (uid <= 0) return@withContext Result.success(QuizResultsUiState())
         try {
             val postJson = JSONObject().apply {
-                put("user_id", if (uid > 0) uid else 1)
+                put("user_id", uid)
                 put("course_id", courseId)
                 put("score", score)
             }
@@ -1550,8 +2118,8 @@ class ApiClient(private val context: Context) {
             val token = getAuthToken()
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 20000
+                readTimeout = 75000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "application/json")
@@ -1598,8 +2166,7 @@ class ApiClient(private val context: Context) {
     // =========================================================================
 
     suspend fun fetchNotifications(filter: String = "All"): Result<NotificationsUiState> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
-        val userIdParam = if (uid > 0) uid else 1
+        val userIdParam = requireAuthenticatedUserId()
         try {
             val encFilter = URLEncoder.encode(filter, "UTF-8")
             val endpoint = "${ApiConfig.NOTIFICATIONS_URL}?user_id=$userIdParam&filter=$encFilter"
@@ -1654,9 +2221,10 @@ class ApiClient(private val context: Context) {
     }
 
     suspend fun markAllNotificationsRead(): Result<Boolean> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
+        val uid = requireAuthenticatedUserId()
+        if (uid <= 0) return@withContext Result.success(true)
         try {
-            val postJson = JSONObject().apply { put("user_id", if (uid > 0) uid else 1) }
+            val postJson = JSONObject().apply { put("user_id", uid) }
             val endpoint = ApiConfig.MARK_NOTIFICATIONS_READ_URL
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -1680,15 +2248,24 @@ class ApiClient(private val context: Context) {
     // =========================================================================
 
     suspend fun fetchAchievements(): Result<AchievementsUiState> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
-        val userIdParam = if (uid > 0) uid else 1
+        val userIdParam = requireAuthenticatedUserId()
+        if (userIdParam <= 0) {
+            return@withContext Result.success(
+                AchievementsUiState(
+                    badgesEarnedCount = 0,
+                    certificatesUnlockedCount = 0,
+                    badges = emptyList(),
+                    nextUpProgress = 0f
+                )
+            )
+        }
         try {
             val endpoint = "${ApiConfig.ACHIEVEMENTS_URL}?user_id=$userIdParam"
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8000
                 readTimeout = 8000
-                setRequestProperty("Accept", "application/json")
+                applyCommonHeaders(this)
             }
 
             val responseCode = connection.responseCode
@@ -1711,22 +2288,22 @@ class ApiClient(private val context: Context) {
                     return@withContext Result.success(
                         AchievementsUiState(
                             badgesEarnedCount = json.optInt("badges_earned_count", badgeList.size),
-                            certificatesUnlockedCount = json.optInt("certificates_unlocked_count", 2),
+                            certificatesUnlockedCount = json.optInt("certificates_unlocked_count", 0),
                             badges = badgeList,
                             certificateTitle = cert.optString("title", "LEARNAI · CERTIFICATE OF COMPLETION"),
                             recipientName = cert.optString("recipient_name", ""),
-                            courseName = cert.optString("course_name", "Design Thinking Essentials"),
-                            certificateMeta = cert.optString("credential_id", "Credential LA-01-1526"),
-                            nextUpTitle = nextUp.optString("title", "Next up: The 7-Day Spark"),
-                            nextUpSubtitle = nextUp.optString("subtitle", "Just 2 more learning days to earn your next badge."),
-                            nextUpProgress = nextUp.optDouble("progress", 0.6).toFloat()
+                            courseName = cert.optString("course_name", "Complete a course to unlock certificate"),
+                            certificateMeta = cert.optString("credential_id", "Credential LA-01-0000"),
+                            nextUpTitle = nextUp.optString("title", "Next up: First Step"),
+                            nextUpSubtitle = nextUp.optString("subtitle", "Start learning to earn your first badge."),
+                            nextUpProgress = nextUp.optDouble("progress", 0.0).toFloat()
                         )
                     )
                 }
             }
         } catch (_: Exception) {}
 
-        Result.success(AchievementsUiState())
+        Result.success(AchievementsUiState(badgesEarnedCount = 0, certificatesUnlockedCount = 0, badges = emptyList(), nextUpProgress = 0f))
     }
 
     // =========================================================================
@@ -1734,8 +2311,10 @@ class ApiClient(private val context: Context) {
     // =========================================================================
 
     suspend fun fetchAnalytics(filter: String = "This week"): Result<AnalyticsUiState> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
-        val userIdParam = if (uid > 0) uid else 1
+        val userIdParam = requireAuthenticatedUserId()
+        if (userIdParam <= 0) {
+            return@withContext Result.success(AnalyticsUiState(selectedFilter = filter))
+        }
         try {
             val encFilter = URLEncoder.encode(filter, "UTF-8")
             val endpoint = "${ApiConfig.ANALYTICS_URL}?user_id=$userIdParam&filter=$encFilter"
@@ -1744,7 +2323,7 @@ class ApiClient(private val context: Context) {
                 requestMethod = "GET"
                 connectTimeout = 8000
                 readTimeout = 8000
-                setRequestProperty("Accept", "application/json")
+                applyCommonHeaders(this)
             }
 
             val responseCode = connection.responseCode
@@ -1764,36 +2343,45 @@ class ApiClient(private val context: Context) {
                                 ChartBar(
                                     day = b.getString("day"),
                                     minutes = b.getInt("minutes"),
-                                    heightRatio = b.optDouble("heightRatio", 0.5).toFloat()
+                                    heightRatio = b.optDouble("heightRatio", 0.0).toFloat()
                                 )
                             )
                         }
                     }
                     if (bars.isEmpty()) {
-                        bars.addAll(listOf(
-                            ChartBar("T", 35, 0.7f), ChartBar("W", 4, 0.15f), ChartBar("T", 46, 0.9f),
-                            ChartBar("F", 45, 0.85f), ChartBar("S", 38, 0.75f), ChartBar("S", 25, 0.5f), ChartBar("M", 35, 0.7f)
-                        ))
+                        bars.addAll(AnalyticsUiState().chartBars)
                     }
+
+                    val streakDays = a.optInt("streak_days", 0)
+                    val quizAcc = a.optInt("average_quiz_accuracy", 0)
+                    val quizCount = a.optInt("quiz_count", 0)
+                    val activeDays = a.optInt("active_days_count", 0)
+                    val diffStr = a.optString("study_time_diff", "No activity recorded yet")
+                    val doneHrs = a.optDouble("weekly_goal_done_hours", 0.0)
+                    val totalHrs = a.optDouble("weekly_goal_total_hours", 4.0)
 
                     return@withContext Result.success(
                         AnalyticsUiState(
                             selectedFilter = filter,
-                            studyTimeText = a.optString("study_time_week", "3h 30m"),
-                            studyTimeSubtext = a.optString("study_time_diff", "+ 32min vs. last week"),
-                            streakDaysText = "${a.optInt("streak_days", 7)} days",
+                            studyTimeText = a.optString("study_time_week", "0h 0m"),
+                            studyTimeSubtext = "Study time\n$diffStr",
+                            streakDaysText = "$streakDays ${if (streakDays == 1) "day" else "days"}",
+                            streakSubtext = if (streakDays > 0) "Current learning streak\nKeep going daily!" else "Current learning streak\nStart today to begin",
                             chartBars = bars,
-                            weeklyGoalText = "Weekly goal · ${a.optDouble("weekly_goal_done_hours", 3.5)}h / ${a.optDouble("weekly_goal_total_hours", 4.0)}h",
-                            weeklyGoalPercent = a.optInt("weekly_goal_percent", 68),
-                            coursesCompletedText = "${a.optInt("completed_courses_count", 4)}",
-                            accuracyText = "${a.optInt("average_quiz_accuracy", 84)}%"
+                            weeklyGoalText = "Weekly goal · ${doneHrs}h / ${totalHrs}h",
+                            weeklyGoalPercent = a.optInt("weekly_goal_percent", 0),
+                            coursesCompletedText = "${a.optInt("completed_courses_count", 0)}",
+                            accuracyText = "$quizAcc%",
+                            accuracySubtext = if (quizCount > 0) "Average quiz accuracy\nAcross $quizCount quiz attempt(s)" else "Average quiz accuracy\nNo quizzes taken yet",
+                            insightTitle = if (activeDays > 0) "Steady progress this week." else "Ready when you are.",
+                            insightBody = if (activeDays > 0) "$activeDays active day(s) logged. Keep building your learning streak!" else "Complete flashcards, notes, or quizzes to track your personal progress."
                         )
                     )
                 }
             }
         } catch (_: Exception) {}
 
-        Result.success(AnalyticsUiState())
+        Result.success(AnalyticsUiState(selectedFilter = filter))
     }
 
     // =========================================================================
@@ -1801,8 +2389,8 @@ class ApiClient(private val context: Context) {
     // =========================================================================
 
     suspend fun fetchStudyPlanner(): Result<StudyPlannerUiState> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
-        val userIdParam = if (uid > 0) uid else 1
+        val userIdParam = requireAuthenticatedUserId()
+        if (userIdParam <= 0) return@withContext Result.success(StudyPlannerUiState(sessions = emptyList(), commitmentDoneText = "0h 0m done", commitmentProgress = 0f))
         try {
             val endpoint = "${ApiConfig.PLANNER_URL}?user_id=$userIdParam"
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -1853,10 +2441,11 @@ class ApiClient(private val context: Context) {
     }
 
     suspend fun scheduleSession(dateStr: String, timeStr: String, title: String, details: String): Result<Boolean> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
+        val uid = requireAuthenticatedUserId()
+        if (uid <= 0) return@withContext Result.success(false)
         try {
             val postJson = JSONObject().apply {
-                put("user_id", if (uid > 0) uid else 1)
+                put("user_id", uid)
                 put("date_str", dateStr)
                 put("time_str", timeStr)
                 put("title", title)
@@ -1885,8 +2474,8 @@ class ApiClient(private val context: Context) {
     // =========================================================================
 
     suspend fun fetchNotes(courseId: String = "c1"): Result<List<NoteItem>> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
-        val userIdParam = if (uid > 0) uid else 1
+        val userIdParam = requireAuthenticatedUserId()
+        if (userIdParam <= 0) return@withContext Result.success(emptyList())
         try {
             val endpoint = "${ApiConfig.NOTES_URL}?user_id=$userIdParam&course_id=$courseId"
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -1921,18 +2510,15 @@ class ApiClient(private val context: Context) {
             }
         } catch (_: Exception) {}
 
-        Result.success(listOf(
-            NoteItem("1", "02:10", "Listen for the real goal", "Ask “What are you trying to achieve?” before jumping to a feature. Needs stay stable; solutions change."),
-            NoteItem("2", "04:18", "Needs ≠ feature requests", "“I want a dashboard” is a solution. “I need to understand my progress at a glance” is the underlying need."),
-            NoteItem("3", "08:32", "A useful interview prompt", "“Tell me about the last time this happened.” Specific stories reveal more than hypothetical answers.")
-        ))
+        Result.success(emptyList())
     }
 
     suspend fun addNote(courseId: String, title: String, content: String): Result<Boolean> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
+        val uid = requireAuthenticatedUserId()
+        if (uid <= 0) return@withContext Result.success(false)
         try {
             val postJson = JSONObject().apply {
-                put("user_id", if (uid > 0) uid else 1)
+                put("user_id", uid)
                 put("course_id", courseId)
                 put("lesson_id", "13")
                 put("timestamp_marker", "05:00")
@@ -1962,14 +2548,14 @@ class ApiClient(private val context: Context) {
     // =========================================================================
 
     suspend fun fetchRecommendations(userId: Int? = null): Result<List<CourseCardData>> = withContext(Dispatchers.IO) {
-        val uid = userId ?: getLoggedInUserId()
-        val userIdParam = if (uid > 0) uid else 1
+        val uid = userId ?: requireAuthenticatedUserId()
+        val userIdParam = if (uid > 0) uid else 0
         try {
             val endpoint = "${ApiConfig.RECOMMENDATIONS_URL}?user_id=$userIdParam"
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8000
-                readTimeout = 8000
+                readTimeout = 20000
                 setRequestProperty("Accept", "application/json")
             }
 
@@ -2019,14 +2605,14 @@ class ApiClient(private val context: Context) {
     }
 
     suspend fun fetchPersonalizedExploreCourses(userId: Int? = null): Result<List<CourseExploreItem>> = withContext(Dispatchers.IO) {
-        val uid = userId ?: getLoggedInUserId()
-        val userIdParam = if (uid > 0) uid else 1
+        val uid = userId ?: requireAuthenticatedUserId()
+        val userIdParam = if (uid > 0) uid else 0
         try {
             val endpoint = "${ApiConfig.RECOMMENDATIONS_URL}?user_id=$userIdParam"
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8000
-                readTimeout = 8000
+                readTimeout = 20000
                 setRequestProperty("Accept", "application/json")
             }
 
@@ -2085,18 +2671,18 @@ class ApiClient(private val context: Context) {
     }
 
     suspend fun sendAiChat(message: String): Result<String> = withContext(Dispatchers.IO) {
-        val uid = getLoggedInUserId()
+        val uid = requireAuthenticatedUserId()
         try {
             val postJson = JSONObject().apply {
-                put("user_id", if (uid > 0) uid else 1)
+                put("user_id", uid)
                 put("message", message)
             }
             val endpoint = ApiConfig.AI_CHAT_URL
             val token = getAuthToken()
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 20000
+                readTimeout = 75000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "application/json")

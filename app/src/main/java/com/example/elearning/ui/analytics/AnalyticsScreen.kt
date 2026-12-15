@@ -246,9 +246,15 @@ fun AnalyticsScreen(
                                     Box(
                                         modifier = Modifier
                                             .width(22.dp)
-                                            .fillMaxHeight(bar.heightRatio)
+                                            .fillMaxHeight(if (bar.minutes <= 0) 0.04f else bar.heightRatio.coerceIn(0.12f, 1f))
                                             .clip(RoundedCornerShape(6.dp))
-                                            .background(if (bar.day == "M") Color(0xFF7C3AED) else Color(0xFF2563EB))
+                                            .background(
+                                                when {
+                                                    bar.minutes <= 0 -> Color(0xFFE2E8F0)
+                                                    bar.day == "F" -> Color(0xFF7C3AED)
+                                                    else -> Color(0xFF2563EB)
+                                                }
+                                            )
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(

@@ -31,40 +31,28 @@ data class HomeUiState(
     val dateString: String = "TODAY'S OVERVIEW",
     val searchQuery: String = "",
     
-    // Overall Progress Metrics
-    val overallProgressPercent: Float = 0.68f,
-    val completedCoursesCount: Int = 4,
-    val ongoingCoursesCount: Int = 3,
-    val totalLearningHours: Float = 28.5f,
-    val streakDays: Int = 7,
-    val dailyMinutesDone: Int = 25,
+    // Overall Progress Metrics (User-specific, initialized cleanly at 0 for new accounts)
+    val overallProgressPercent: Float = 0f,
+    val completedCoursesCount: Int = 0,
+    val ongoingCoursesCount: Int = 0,
+    val totalLearningHours: Float = 0f,
+    val streakDays: Int = 0,
+    val dailyMinutesDone: Int = 0,
     val dailyGoalMinutes: Int = 35,
-    
-    // Weekly Learning Activity
+
+    // Weekly Learning Activity (User-specific)
     val weeklyActivity: List<WeeklyActivity> = listOf(
-        WeeklyActivity("Mon", 45, 0.75f),
-        WeeklyActivity("Tue", 30, 0.50f),
-        WeeklyActivity("Wed", 55, 0.90f),
-        WeeklyActivity("Thu", 40, 0.65f),
-        WeeklyActivity("Fri", 60, 1.00f),
-        WeeklyActivity("Sat", 25, 0.40f),
-        WeeklyActivity("Sun", 35, 0.55f)
+        WeeklyActivity("Mon", 0, 0f),
+        WeeklyActivity("Tue", 0, 0f),
+        WeeklyActivity("Wed", 0, 0f),
+        WeeklyActivity("Thu", 0, 0f),
+        WeeklyActivity("Fri", 0, 0f),
+        WeeklyActivity("Sat", 0, 0f),
+        WeeklyActivity("Sun", 0, 0f)
     ),
 
-    // Continue Learning
-    val continueLearningCourse: CourseCardData = CourseCardData(
-        id = "c1",
-        title = "UX Design Foundations",
-        category = "DESIGN · INTERMEDIATE",
-        rating = 4.9f,
-        duration = "8h total",
-        level = "Intermediate",
-        progressPercent = 0.60f,
-        completedLessons = 12,
-        totalLessons = 20,
-        nextLesson = "Understanding user needs & empathy mapping",
-        isEnrolled = true
-    ),
+    // Continue Learning (Null when user has not started any course yet)
+    val continueLearningCourse: CourseCardData? = null,
 
     // AI-Based Recommendations
     val aiRecommendations: List<CourseCardData> = listOf(

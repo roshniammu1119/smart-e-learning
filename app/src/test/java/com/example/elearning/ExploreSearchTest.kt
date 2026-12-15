@@ -139,4 +139,31 @@ class ExploreSearchTest {
         assertEquals(1, state.filteredCourses.size)
         assertEquals("custom1", state.filteredCourses[0].id)
     }
+
+    @Test
+    fun testNlpCategoryAndBackendSearchDeduplication() {
+        val stateWithCategory = ExploreUiState()
+        assertTrue(
+            "Explore categories must include Natural Language Processing",
+            stateWithCategory.categories.contains("Natural Language Processing")
+        )
+
+        val nlpCourse = CourseExploreItem(
+            id = "nlp1",
+            title = "Natural Language Processing (NLP) Complete Track",
+            description = "Tokenization, Stemming, Lemmatization, Sentiment Analysis and Transformers.",
+            category = "Natural Language Processing",
+            rating = 4.9f,
+            duration = "14h 30m",
+            level = "Beginner to Advanced",
+            learnersCount = "9.4k learners"
+        )
+        val state = ExploreUiState(
+            courses = stateWithCategory.courses + nlpCourse,
+            searchQuery = "NLP Sentiment",
+            backendSearchCourses = listOf(nlpCourse, nlpCourse)
+        )
+        assertEquals(1, state.filteredCourses.size)
+        assertEquals("nlp1", state.filteredCourses[0].id)
+    }
 }

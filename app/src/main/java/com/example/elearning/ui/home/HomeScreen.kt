@@ -444,10 +444,14 @@ fun HomeScreen(
                                 Box(
                                     modifier = Modifier
                                         .width(20.dp)
-                                        .fillMaxHeight(act.heightRatio.coerceIn(0.15f, 1f))
+                                        .fillMaxHeight(if (act.minutes <= 0) 0.04f else act.heightRatio.coerceIn(0.12f, 1f))
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(
-                                            if (act.day == "Fri") Color(0xFF7C3AED) else Color(0xFF2563EB)
+                                            when {
+                                                act.minutes <= 0 -> Color(0xFFE2E8F0)
+                                                act.day == "Fri" -> Color(0xFF7C3AED)
+                                                else -> Color(0xFF2563EB)
+                                            }
                                         )
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -466,6 +470,7 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             // 5. CONTINUE LEARNING SECTION
+            val activeContinueCourse = uiState.continueLearningCourse
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -478,74 +483,63 @@ fun HomeScreen(
                     color = Color(0xFF0F172A)
                 )
                 Text(
-                    text = "Go to Lessons ›",
+                    text = if (activeContinueCourse != null) "Go to Lessons ›" else "Browse Courses ›",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF2563EB),
-                    modifier = Modifier.clickable { onCourseClicked(uiState.continueLearningCourse.id) }
+                    modifier = Modifier.clickable {
+                        if (activeContinueCourse != null) {
+                            onCourseClicked(activeContinueCourse.id)
+                        } else {
+                            onExploreClicked()
+                        }
+                    }
                 )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Continue Learning Primary Card
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onCourseClicked(uiState.continueLearningCourse.id) },
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+            // Continue Learning Primary Card or Empty Starter Card for New Accounts
+            if (activeContinueCourse == null) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onExploreClicked() },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFEFF6FF)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Canvas(modifier = Modifier.size(22.dp)) {
-                                    drawRect(Color(0xFF2563EB), topLeft = Offset(2f, 2f), size = size * 0.8f)
-                                }
-                            }
-                            Column {
-                                Text(
-                                    text = uiState.continueLearningCourse.category,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF7C3AED),
-                                    letterSpacing = 1.sp
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = uiState.continueLearningCourse.title,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0F172A)
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = uiState.continueLearningCourse.nextLesson,
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF64748B),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "START YOUR JOURNEY",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF7C3AED),
+                                letterSpacing = 1.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "No courses started yet",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Explore courses to start interactive flashcards, notes, and quizzes.",
+                                fontSize = 12.sp,
+                                color = Color(0xFF64748B)
+                            )
                         }
-
-                        // Play Button
+                        Spacer(modifier = Modifier.width(12.dp))
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
@@ -553,55 +547,126 @@ fun HomeScreen(
                                 .background(Color(0xFF2563EB)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Canvas(modifier = Modifier.size(12.dp)) {
-                                val w = size.width
-                                val h = size.height
-                                val play = Path().apply {
-                                    moveTo(0f, 0f)
-                                    lineTo(w, h / 2f)
-                                    lineTo(0f, h)
-                                    close()
-                                }
-                                drawPath(play, Color.White, style = Fill)
-                            }
+                            Text(text = "›", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }
+                }
+            } else {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onCourseClicked(activeContinueCourse.id) },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFFEFF6FF)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Canvas(modifier = Modifier.size(22.dp)) {
+                                        drawRect(Color(0xFF2563EB), topLeft = Offset(2f, 2f), size = size * 0.8f)
+                                    }
+                                }
+                                Column {
+                                    Text(
+                                        text = activeContinueCourse.category,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF7C3AED),
+                                        letterSpacing = 1.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = activeContinueCourse.title,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A)
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = activeContinueCourse.nextLesson,
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF64748B),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                            // Play Button
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF2563EB)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Canvas(modifier = Modifier.size(12.dp)) {
+                                    val w = size.width
+                                    val h = size.height
+                                    val play = Path().apply {
+                                        moveTo(0f, 0f)
+                                        lineTo(w, h / 2f)
+                                        lineTo(0f, h)
+                                        close()
+                                    }
+                                    drawPath(play, Color.White, style = Fill)
+                                }
+                            }
+                        }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "${uiState.continueLearningCourse.completedLessons} of ${uiState.continueLearningCourse.totalLessons} lessons completed",
-                            fontSize = 11.sp,
-                            color = Color(0xFF64748B)
-                        )
-                        Text(
-                            text = "${(uiState.continueLearningCourse.progressPercent * 100).toInt()}%",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF2563EB)
-                        )
-                    }
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${activeContinueCourse.completedLessons} of ${activeContinueCourse.totalLessons} lessons completed",
+                                fontSize = 11.sp,
+                                color = Color(0xFF64748B)
+                            )
+                            Text(
+                                text = "${(activeContinueCourse.progressPercent * 100).toInt()}%",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF2563EB)
+                            )
+                        }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(Color(0xFFE2E8F0))
-                    ) {
+                        Spacer(modifier = Modifier.height(6.dp))
+
                         Box(
                             modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(uiState.continueLearningCourse.progressPercent)
+                                .fillMaxWidth()
+                                .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(Color(0xFF2563EB))
-                        )
+                                .background(Color(0xFFE2E8F0))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(activeContinueCourse.progressPercent)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(Color(0xFF2563EB))
+                            )
+                        }
                     }
                 }
             }

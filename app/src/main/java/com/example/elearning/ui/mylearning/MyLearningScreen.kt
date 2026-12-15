@@ -179,8 +179,39 @@ fun MyLearningScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // 4. Course Cards List
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // 4. Course Cards List or Clean Empty State
+            if (uiState.filteredCourses.isEmpty()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(text = "📚", fontSize = 28.sp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "No courses in this list yet",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0F172A)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Start any course from Explore to begin tracking lessons, flashcards, and quizzes.",
+                            fontSize = 12.sp,
+                            color = Color(0xFF64748B)
+                        )
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 uiState.filteredCourses.forEach { course ->
                     Card(
                         modifier = Modifier
@@ -312,6 +343,7 @@ fun MyLearningScreen(
                         }
                     }
                 }
+            }
             }
 
             Spacer(modifier = Modifier.height(30.dp))

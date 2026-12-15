@@ -16,17 +16,20 @@ class LessonNotesViewModel(application: Application? = null) : AndroidViewModel(
     private val _uiState = MutableStateFlow(LessonNotesUiState())
     val uiState: StateFlow<LessonNotesUiState> = _uiState.asStateFlow()
 
+    private var currentCourseId: String = "c1"
+
     init {
-        loadNotes()
+        loadNotes("c1")
     }
 
-    fun loadNotes() {
+    fun loadNotes(courseId: String = currentCourseId) {
+        currentCourseId = courseId.ifBlank { "c1" }
         apiClient?.let { client ->
             viewModelScope.launch {
-                val result = client.fetchNotes("c1")
+                val result = client.fetchNotes(currentCourseId)
                 if (result.isSuccess) {
                     val list = result.getOrNull()
-                    if (!list.isNullOrEmpty()) {
+                    if (list != null) {
                         _uiState.update { it.copy(notes = list) }
                     }
                 }
@@ -55,7 +58,7 @@ class LessonNotesViewModel(application: Application? = null) : AndroidViewModel(
 
             apiClient?.let { client ->
                 viewModelScope.launch {
-                    client.addNote("c1", "Lesson Insight", text)
+                    client.addNote(currentCourseId, "Lesson Insight", text)
                 }
             }
         }

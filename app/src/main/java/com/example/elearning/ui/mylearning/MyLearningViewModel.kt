@@ -21,27 +21,38 @@ class MyLearningViewModel(application: Application? = null) : AndroidViewModel(a
     }
 
     fun loadEnrolledCourses() {
-        apiClient?.let { client ->
-            viewModelScope.launch {
-                val result = client.fetchEnrolledCourses(_uiState.value.selectedFilter)
-                if (result.isSuccess) {
-                    val list = result.getOrNull()
-                    if (!list.isNullOrEmpty()) {
-                        val inProg = list.count { !it.isCompleted }
-                        val comp = list.count { it.isCompleted }
-                        val total = list.size
-                        val avgProgress = if (total > 0) list.map { it.progressPercent }.average().toFloat() else 0.65f
+        val client = apiClient ?: return
+        if (client.getLoggedInUserId() <= 0 || !client.hasActiveSession()) {
+            _uiState.value = MyLearningUiState()
+            return
+        }
 
-                        _uiState.update {
-                            it.copy(
-                                courses = list,
-                                totalEnrolledCount = total,
-                                inProgressCount = inProg,
-                                completedCount = comp,
-                                overallCompletionPercent = avgProgress
-                            )
-                        }
-                    }
+        viewModelScope.launch {
+            val result = client.fetchEnrolledCourses("All")
+            if (result.isSuccess) {
+                val list = result.getOrNull().orEmpty()
+                val inProg = list.count { !it.isCompleted }
+                val comp = list.count { it.isCompleted }
+                val total = list.size
+                val avgProgress = if (total > 0) list.map { it.progressPercent }.average().toFloat() else 0f
+                val tabs = listOf("All ($total)", "Currently Learning ($inProg)", "Completed ($comp)")
+                val curSel = _uiState.value.selectedFilter
+                val matchedTab = when {
+                    curSel.startsWith("Currently") -> tabs[1]
+                    curSel.startsWith("Completed") -> tabs[2]
+                    else -> tabs[0]
+                }
+
+                _uiState.update {
+                    it.copy(
+                        filterTabs = tabs,
+                        selectedFilter = matchedTab,
+                        courses = list,
+                        totalEnrolledCount = total,
+                        inProgressCount = inProg,
+                        completedCount = comp,
+                        overallCompletionPercent = avgProgress
+                    )
                 }
             }
         }
@@ -49,7 +60,6 @@ class MyLearningViewModel(application: Application? = null) : AndroidViewModel(a
 
     fun onFilterSelected(filter: String) {
         _uiState.update { it.copy(selectedFilter = filter) }
-        loadEnrolledCourses()
     }
 
     fun onContinueLessonClicked(courseId: String) {

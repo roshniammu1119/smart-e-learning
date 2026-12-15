@@ -328,7 +328,7 @@ fun CourseDetailsScreen(
                             drawPath(arrowPath, Color.White, style = Fill)
                         }
                         Text(
-                            text = "Enroll for free",
+                            text = if (uiState.isEnrolled) "Continue Learning" else "Enroll for free",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White

@@ -75,49 +75,121 @@ class ExploreViewModel(application: Application? = null) : AndroidViewModel(appl
     }
 
     fun onSearchQueryChanged(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
-
         searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    searchQuery = query,
+                    isSearching = false,
+                    aiGeneratedCourse = false,
+                    searchStatusMessage = null,
+                    backendSearchCourses = null
+                )
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                searchQuery = query,
+                isSearching = true,
+                aiGeneratedCourse = false,
+                searchStatusMessage = null
+            )
+        }
+
         apiClient?.let { client ->
             searchJob = viewModelScope.launch {
-                delay(300)
-                val result = client.fetchCourses(_uiState.value.selectedCategory, query)
-                if (result.isSuccess) {
-                    val list = result.getOrNull()
-                    if (!list.isNullOrEmpty()) {
-                        val existingIds = masterCourseList.map { it.id }.toSet()
-                        val newItems = list.filter { it.id !in existingIds }
-                        if (newItems.isNotEmpty()) {
-                            masterCourseList = masterCourseList + newItems
-                            _uiState.update { it.copy(courses = masterCourseList) }
-                        }
-                    }
-                }
+                delay(420)
+                runBackendSearch(client, _uiState.value.selectedCategory, trimmed, allowAi = trimmed.length >= 3)
+            }
+        }
+    }
+
+    fun onSearchSubmitted() {
+        val trimmed = _uiState.value.searchQuery.trim()
+        if (trimmed.isEmpty()) return
+        searchJob?.cancel()
+        _uiState.update { it.copy(isSearching = true, searchStatusMessage = null) }
+        apiClient?.let { client ->
+            searchJob = viewModelScope.launch {
+                runBackendSearch(client, _uiState.value.selectedCategory, trimmed, allowAi = trimmed.length >= 2)
+            }
+        }
+    }
+
+    private suspend fun runBackendSearch(
+        client: ApiClient,
+        category: String,
+        query: String,
+        allowAi: Boolean
+    ) {
+        val result = client.fetchCoursesSmart(category, query, allowAi = allowAi)
+        if (result.isSuccess) {
+            val payload = result.getOrNull() ?: return
+            val existingIds = masterCourseList.map { it.id }.toSet()
+            val newItems = payload.courses.filter { it.id !in existingIds }
+            if (newItems.isNotEmpty()) {
+                masterCourseList = (masterCourseList + newItems).distinctBy { it.id }
+            }
+            _uiState.update {
+                it.copy(
+                    courses = masterCourseList,
+                    backendSearchCourses = payload.courses,
+                    isSearching = false,
+                    aiGeneratedCourse = payload.aiGenerated,
+                    searchStatusMessage = payload.searchMessage.ifBlank { null }
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    isSearching = false,
+                    backendSearchCourses = null,
+                    searchStatusMessage = result.exceptionOrNull()?.message
+                )
             }
         }
     }
 
     fun onClearSearch() {
         searchJob?.cancel()
-        _uiState.update { it.copy(searchQuery = "") }
+        _uiState.update {
+            it.copy(
+                searchQuery = "",
+                isSearching = false,
+                aiGeneratedCourse = false,
+                searchStatusMessage = null,
+                backendSearchCourses = null
+            )
+        }
     }
 
     fun onCategorySelected(category: String) {
-        _uiState.update { it.copy(selectedCategory = category) }
+        val activeQuery = _uiState.value.searchQuery.trim()
+        _uiState.update { it.copy(selectedCategory = category, isSearching = activeQuery.isNotEmpty()) }
 
         apiClient?.let { client ->
             viewModelScope.launch {
-                val result = client.fetchCourses(category, _uiState.value.searchQuery)
+                val result = client.fetchCoursesSmart(category, activeQuery, allowAi = false)
                 if (result.isSuccess) {
-                    val list = result.getOrNull()
-                    if (!list.isNullOrEmpty()) {
-                        val existingIds = masterCourseList.map { it.id }.toSet()
-                        val newItems = list.filter { it.id !in existingIds }
-                        if (newItems.isNotEmpty()) {
-                            masterCourseList = masterCourseList + newItems
-                            _uiState.update { it.copy(courses = masterCourseList) }
-                        }
+                    val payload = result.getOrNull() ?: return@launch
+                    val existingIds = masterCourseList.map { it.id }.toSet()
+                    val newItems = payload.courses.filter { it.id !in existingIds }
+                    if (newItems.isNotEmpty()) {
+                        masterCourseList = (masterCourseList + newItems).distinctBy { it.id }
                     }
+                    _uiState.update {
+                        it.copy(
+                            courses = masterCourseList,
+                            backendSearchCourses = if (activeQuery.isNotEmpty()) payload.courses else null,
+                            isSearching = false,
+                            searchStatusMessage = if (activeQuery.isNotEmpty()) payload.searchMessage.ifBlank { null } else null
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(isSearching = false) }
                 }
             }
         }
